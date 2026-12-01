@@ -37,11 +37,9 @@ Deno.serve(async (req)=>{
         "Content-Type": "application/json",
         "api-key": BREVO_API_KEY
       },
+      // Pas de « sender » : avec un templateId, Brevo utilise l'expéditeur
+      // réglé dans le template (modifiable dans Brevo, sans redéploiement).
       body: JSON.stringify({
-        sender: {
-          name: "noreply",
-          email: "noreply@esl22.fr"
-        },
         to: [
           {
             email: to
