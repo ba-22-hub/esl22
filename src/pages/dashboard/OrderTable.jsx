@@ -19,6 +19,11 @@
 // 2026-11-02    Louvel       clé "ville" du destinataire (était "vville") ;
 //                            affichage du message d'erreur renvoyé par
 //                            l'Edge Function (refus DPD lisible, ex. code postal)
+// 2026-12-01    Louvel       Demande des préparateurs de colis : poids total et
+//                            téléphone du destinataire affichés dans la commande ;
+//                            n° de colis, point relais et poids figés dans la
+//                            commande à la génération de l'étiquette ; export CSV
+//                            du récap colis (fichier des livraisons DPD)
 //
 // =============================================================================
 
@@ -47,6 +52,11 @@ function OrderTable() {
     const [expandedOrder, setExpandedOrder] = useState(null);
     const [activeTab, setActiveTab] = useState('paid');
     const [isGeneratingLabel, setIsGeneratingLabel] = useState(false);
+    const [isExporting, setIsExporting] = useState(false);
+    // Poids de l'emballage (g), lu une fois dans constants
+    const [packagingWeightG, setPackagingWeightG] = useState(0);
+    // Coordonnées des bénéficiaires de colis urgents, par id
+    const [urgentContacts, setUrgentContacts] = useState({});
 
     const { isAdmin, loading } = useAuthor();
     const navigate = useNavigate();
@@ -79,20 +89,171 @@ function OrderTable() {
                 isUrgent,
                 urgentBeneficiaryId,
                 urgentBeneficiaryName,
+                parcelNumber,
+                pickupPointName,
+                pickupPointAddress,
+                pickupPointZip,
+                pickupPointCity,
+                shippingWeightKg,
                 User: client_id (
                 firstName,
                 lastName,
-                email
+                email,
+                phone
                 )
             `)
             .order("created_at", { ascending: false });
 
         if (error) {
             displayNotification("Erreur de chargement", error.message, "danger")
+            setLoadingOrders(false);
+            return;
+        }
+        setOrders(data);
+
+        // Poids de l'emballage, pour le poids total affiché
+        const { data: packagingData } = await supabase
+            .from('constants')
+            .select('value')
+            .eq('name', 'packagingWeight')
+            .maybeSingle();
+        setPackagingWeightG(parseFloat(packagingData?.value ?? 0) || 0);
+
+        // Colis urgents : le destinataire est le bénéficiaire, pas le centre
+        // social titulaire du compte. On charge ses coordonnées en une requête.
+        const urgentIds = [...new Set(data.filter(o => o.isUrgent && o.urgentBeneficiaryId).map(o => o.urgentBeneficiaryId))];
+        if (urgentIds.length > 0) {
+            const { data: benefData } = await supabase
+                .from("UrgentBeneficiary")
+                .select("id, phone, email")
+                .in("id", urgentIds);
+            setUrgentContacts(Object.fromEntries((benefData ?? []).map(b => [b.id, b])));
         } else {
-            setOrders(data);
+            setUrgentContacts({});
         }
         setLoadingOrders(false);
+    };
+
+    // ── Helpers colisage ─────────────────────────────────────────────────────
+    const parseContent = (content) => {
+        try {
+            return Array.isArray(content) ? content : JSON.parse(content || "[]");
+        } catch {
+            return [];
+        }
+    };
+
+    // Poids brut du colis en kg : poids figé à l'expédition s'il existe,
+    // sinon produits (weight en g × quantité) + emballage.
+    const orderWeightKg = (order) => {
+        if (order.shippingWeightKg != null) return parseFloat(order.shippingWeightKg);
+        const productsG = parseContent(order.content).reduce(
+            (acc, p) => acc + (parseFloat(p.weight) || 0) * (parseFloat(p.quantity) || 0), 0);
+        return (productsG + packagingWeightG) / 1000;
+    };
+
+    const formatKg = (kg) => `${kg.toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} kg`;
+
+    // Téléphone / mail du destinataire réel du colis
+    const recipientContact = (order) => {
+        if (order.isUrgent && order.urgentBeneficiaryId) {
+            const b = urgentContacts[order.urgentBeneficiaryId];
+            return { phone: b?.phone || "", email: b?.email || "" };
+        }
+        return { phone: order.User?.phone || "", email: order.User?.email || "" };
+    };
+
+    const recipientName = (order) => {
+        if (order.isUrgent) return order.urgentBeneficiaryName || "";
+        return order.User ? `${order.User.firstName} ${order.User.lastName.toUpperCase()}` : "";
+    };
+
+    const pickupIdOf = (order) => {
+        if (order.pickupPoint) return order.pickupPoint;
+        const item = parseContent(order.content).find(it => it && (it.pickupPointId || it.pickup_point));
+        return item?.pickupPointId || item?.pickup_point || "";
+    };
+
+    // Export CSV du récap colis (onglet affiché) pour le fichier des livraisons DPD.
+    // Séparateur « ; » et BOM UTF-8 : s'ouvre directement dans Excel / LibreOffice.
+    const exportRecapCSV = async (ordersToExport) => {
+        if (ordersToExport.length === 0) {
+            displayNotification("Rien à exporter", "Aucune commande dans cet onglet", "warning");
+            return;
+        }
+        setIsExporting(true);
+        try {
+            const pickupCache = {};
+            const rows = [];
+            for (const order of ordersToExport) {
+                const pickupId = pickupIdOf(order);
+                let relay = {
+                    name: order.pickupPointName,
+                    address: order.pickupPointAddress,
+                    zip: order.pickupPointZip,
+                    city: order.pickupPointCity,
+                };
+                // Commandes antérieures à la mise en place : relais interrogé chez DPD
+                if (!relay.name && pickupId) {
+                    try {
+                        pickupCache[pickupId] ??= await getPickupPoint(pickupId);
+                        const pp = pickupCache[pickupId];
+                        relay = {
+                            name: pp?.name,
+                            address: `${pp?.address1 || ""} ${pp?.address2 || ""}`.trim(),
+                            zip: pp?.zipCode,
+                            city: pp?.city,
+                        };
+                    } catch {
+                        // relais introuvable : colonnes laissées vides
+                    }
+                }
+                const contact = recipientContact(order);
+                rows.push([
+                    order.referenceNumber || `CMD-${order.id}`,
+                    recipientName(order),
+                    order.parcelNumber || "",
+                    pickupId,
+                    relay.name || "",
+                    relay.address || "",
+                    relay.zip || "",
+                    relay.city || "",
+                    contact.phone,
+                    contact.email,
+                    orderWeightKg(order).toFixed(3).replace('.', ','),
+                ]);
+            }
+
+            const header = ["Référence", "Destinataire", "N° colis", "N° point relais",
+                "Nom point relais", "Adresse point relais", "CP point relais", "Ville point relais",
+                "Tél destinataire", "Mail destinataire", "Poids (kg)"];
+            const escape = (v) => {
+                const str = String(v ?? "");
+                return /[";\n\r]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+            };
+            const csv = [header, ...rows].map(r => r.map(escape).join(";")).join("\r\n");
+
+            const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `recap_colis_${activeTab}_${new Date().toISOString().split("T")[0]}.csv`;
+            a.click();
+            URL.revokeObjectURL(url);
+
+            const missing = rows.filter(r => !r[2]).length;
+            if (missing > 0) {
+                displayNotification("Export terminé",
+                    `${missing} commande(s) sans n° de colis (étiquette générée avant la mise en place ou proxy DPD non à jour)`,
+                    "warning");
+            } else {
+                displayNotification("Export terminé", `${rows.length} colis exporté(s)`, "success");
+            }
+        } catch (error) {
+            displayNotification("Erreur d'export", error.message, "danger");
+        } finally {
+            setIsExporting(false);
+        }
     };
 
     const generateDPDLabel = async (order) => {
@@ -260,6 +421,10 @@ function OrderTable() {
             }
 
             let pdfBlob;
+            // N° de colis DPD, renvoyé par l'Edge Function avec le PDF
+            const parcelNumber = (labelData && typeof labelData === 'object' && !(labelData instanceof Blob))
+                ? (labelData.parcelNumber || null)
+                : null;
 
             if (labelData instanceof Blob) {
                 pdfBlob = labelData;
@@ -328,6 +493,13 @@ function OrderTable() {
                     referenceNumber: referenceNumber,
                     shippingLabelFileName: fileName,
                     status: "validated",
+                    // Récap colis : informations figées au moment de l'expédition
+                    parcelNumber: parcelNumber,
+                    pickupPointName: pickupPoint.name || null,
+                    pickupPointAddress: `${pickupPoint.address1 || ""} ${pickupPoint.address2 || ""}`.trim() || null,
+                    pickupPointZip: pickupPoint.zipCode || null,
+                    pickupPointCity: pickupPoint.city || null,
+                    shippingWeightKg: Math.round(totalWeightKg * 1000) / 1000,
                 })
                 .eq("id", order.id);
 
@@ -542,6 +714,14 @@ async function generateInvoice(order) {
                     >
                         ✅ Livrées ({deliveredOrders.length})
                     </button>
+                    <button
+                        onClick={() => exportRecapCSV(displayOrders)}
+                        disabled={isExporting || displayOrders.length === 0}
+                        className="ml-auto px-6 py-3 rounded-lg font-semibold transition bg-rayonorange text-white hover:opacity-90 disabled:opacity-50"
+                        title="Exporter le récapitulatif des colis de cet onglet (fichier des livraisons DPD)"
+                    >
+                        {isExporting ? "⏳ Export..." : "📄 Exporter le récap colis (CSV)"}
+                    </button>
                 </div>
 
                 {/* Liste des commandes */}
@@ -572,6 +752,7 @@ async function generateInvoice(order) {
                                                     {order.User && (
                                                         <p className="text-xs text-gray-500">
                                                             {order.User.email}
+                                                            {order.User.phone && <> · 📞 {order.User.phone}</>}
                                                         </p>
                                                     )}
                                                     {order.isUrgent && (
@@ -585,6 +766,9 @@ async function generateInvoice(order) {
                                                 <span>{new Date(order.created_at).toLocaleDateString('fr-FR')} à {new Date(order.created_at).toLocaleTimeString('fr-FR')}</span>
                                                 <span className="font-semibold text-rayonorange text-lg">
                                                     {(order.price || 0).toFixed(2)} €
+                                                </span>
+                                                <span className="font-semibold text-gray-700">
+                                                    ⚖️ {formatKg(orderWeightKg(order))}
                                                 </span>
                                             </div>
                                         </div>
@@ -646,6 +830,14 @@ async function generateInvoice(order) {
                                             </label>
                                             {renderContent(order.content)}
 
+                                            {/* Poids total */}
+                                            <div className="mt-4 pt-4 border-t border-gray-200 flex justify-between items-center">
+                                                <span className="text-lg font-semibold text-gray-800">Poids total (emballage compris)</span>
+                                                <span className="text-xl font-bold text-gray-800">
+                                                    {formatKg(orderWeightKg(order))}
+                                                </span>
+                                            </div>
+
                                             {/* Total */}
                                             <div className="mt-4 pt-4 border-t border-gray-200 flex justify-between items-center">
                                                 <span className="text-lg font-semibold text-gray-800">Total</span>
@@ -681,6 +873,28 @@ async function generateInvoice(order) {
                                                     <div>
                                                         <p className="text-gray-500 text-xs">ID client</p>
                                                         <p className="text-gray-800 font-medium">{order.client_id}</p>
+                                                    </div>
+                                                )}
+                                                <div>
+                                                    <p className="text-gray-500 text-xs">Contact destinataire{order.isUrgent ? " (bénéficiaire)" : ""}</p>
+                                                    <p className="text-gray-800 font-medium select-all">{recipientContact(order).phone || "—"}</p>
+                                                    <p className="text-gray-800 font-medium select-all">{recipientContact(order).email || "—"}</p>
+                                                </div>
+                                                {order.parcelNumber && (
+                                                    <div>
+                                                        <p className="text-gray-500 text-xs">N° colis DPD</p>
+                                                        <p className="text-gray-800 font-medium font-mono select-all">{order.parcelNumber}</p>
+                                                    </div>
+                                                )}
+                                                {(order.pickupPointName || pickupIdOf(order)) && (
+                                                    <div>
+                                                        <p className="text-gray-500 text-xs">Point relais {pickupIdOf(order)}</p>
+                                                        {order.pickupPointName && (
+                                                            <p className="text-gray-800 font-medium">
+                                                                {order.pickupPointName}<br />
+                                                                {order.pickupPointAddress}, {order.pickupPointZip} {order.pickupPointCity}
+                                                            </p>
+                                                        )}
                                                     </div>
                                                 )}
                                                 {order.referenceNumber && (
