@@ -13,6 +13,8 @@
 //                            type de revenu, autres revenus) via SHOW_DECLARATIONS ; ajout du bloc
 //                            « Information Bénéficiaire » (origine de la validation : organisation +
 //                            personne, message utilisateur, message administrateur → user_admin_note).
+// 2026-11-30    Louvel       Envoi du mail « compte de nouveau actif » (template Brevo n° 11) quand
+//                            l'admin réactive un compte Suspendu/Résilié/Inactif (has_right → true).
 //
 // =============================================================================
 
@@ -21,6 +23,7 @@ import { useEffect, useState } from 'react';
 import { supabase } from '@lib/supabaseClient.js';
 import { deleteUser } from '@lib/deleteUser';
 import { patchUser } from '@lib/patchUser';
+import sendMail from '@lib/sendMail';
 import { useAuthor } from '@context/AuthorContext';
 import { useNavigate } from 'react-router-dom';
 import { displayNotification } from '@lib/displayNotification.jsx';
@@ -151,8 +154,30 @@ const UserTable = () => {
 		const { admin_message, ...userPatch } = editedUser;
 		const clean = (s) => (typeof s === 'string' && s.trim() !== '' ? s.trim() : null);
 		const noteChanged = (admin_message ?? '') !== (adminNotes[editMode] ?? '');
+		// Réactivation : le compte avait perdu ses droits (Suspendu, Résilié, Inactif)
+		// et l'admin le rend actif (date de fin repoussée ou statut repassé sur
+		// « Actif »). Un compte jamais activé (Enregistré, Validé…) n'est pas une
+		// réactivation. Les comptes MDS ne sont pas concernés (has_right toujours true).
+		const LOST_RIGHTS = ["Suspendu", "Résilié", "Inactif"];
+		const before = users.find(u => u.id === editMode);
+		const reactivating = !!before && !before.has_right && LOST_RIGHTS.includes(before.status)
+			&& userPatch.has_right === true && userPatch.accountType !== 'mds';
 
 		patchUser(editMode, userPatch)
+			.then(async (saved) => {
+				// patchUser renvoie null en cas d'échec : pas de mail dans ce cas
+				if (!reactivating || !saved?.has_right) return;
+				try {
+					await sendMail({
+						email: saved.email,
+						templateId: 11,
+						params: { FIRSTNAME: saved.firstName },
+					});
+					displayNotification("Mail de réactivation envoyé", saved.email, "success");
+				} catch (err) {
+					displayNotification("Compte réactivé, mais mail non envoyé", err.message, "warning");
+				}
+			})
 			.then(async () => {
 				if (!noteChanged) return;
 				const { error } = await supabase.from('user_admin_note').upsert({

@@ -7,9 +7,13 @@
 // 2026-06-09    Louvel       Création create-dpd-label-relay from creat-dpd-label
 // 2026-06-09    Louvel       Adaptation pour prendre en compte le nouveau payload
 // 2026-11-02    Louvel       Erreurs métier DPD (SOAP Fault) traduites en 422 lisible
+// 2026-12-01    Louvel       Réponse JSON { pdf (base64), parcelNumber } : le n° de
+//                            colis, transmis par le proxy dans l'en-tête
+//                            X-Parcel-Number, est relayé pour le récap DPD
 //
 // =============================================================================
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { encode as base64Encode } from "https://deno.land/std@0.168.0/encoding/base64.ts";
 const cleanObject = (obj)=>{
   if (!obj || typeof obj !== "object") return {};
   const cleaned = {};
@@ -166,16 +170,25 @@ serve(async (req)=>{
         }
       });
     }
-    // 8. Récupération du PDF
+    // 8. Récupération du PDF et du n° de colis
+    // Le PDF est renvoyé en base64 dans un JSON, accompagné du n° de colis DPD
+    // (en-tête X-Parcel-Number du proxy ; null tant que le proxy ne le fournit
+    // pas). OrderTable.jsx accepte déjà ce format { pdf: "<base64>" }.
     const contentType = response.headers.get("content-type");
     if (contentType?.includes("application/pdf")) {
       const pdfBuffer = await response.arrayBuffer();
-      return new Response(pdfBuffer, {
+      const parcelNumber = response.headers.get("x-parcel-number")?.trim() || null;
+      if (!parcelNumber) {
+        console.warn("⚠️ Le proxy n'a pas transmis de n° de colis (X-Parcel-Number)");
+      }
+      return new Response(JSON.stringify({
+        pdf: base64Encode(new Uint8Array(pdfBuffer)),
+        parcelNumber
+      }), {
         status: 200,
         headers: {
           ...corsHeaders,
-          "Content-Type": "application/octet-stream",
-          "Content-Disposition": `attachment; filename="label-${body.referencenumber}.pdf"`
+          "Content-Type": "application/json"
         }
       });
     } else {
