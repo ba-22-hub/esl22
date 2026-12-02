@@ -24,6 +24,9 @@
 //                            n° de colis, point relais et poids figés dans la
 //                            commande à la génération de l'étiquette ; export CSV
 //                            du récap colis (fichier des livraisons DPD)
+// 2026-12-02    Louvel       Export du récap colis en Excel (.xlsx) au lieu du
+//                            CSV : le tableur supprimait le 0 du téléphone et
+//                            affichait le n° colis en notation scientifique
 //
 // =============================================================================
 
@@ -174,9 +177,10 @@ function OrderTable() {
         return item?.pickupPointId || item?.pickup_point || "";
     };
 
-    // Export CSV du récap colis (onglet affiché) pour le fichier des livraisons DPD.
-    // Séparateur « ; » et BOM UTF-8 : s'ouvre directement dans Excel / LibreOffice.
-    const exportRecapCSV = async (ordersToExport) => {
+    // Export Excel du récap colis (onglet affiché) pour le fichier des livraisons DPD.
+    // Téléphone, n° colis, n° relais et CP sont écrits en TEXTE : à l'ouverture d'un
+    // CSV, le tableur les prenait pour des nombres (0 initial perdu, 1,02E+13…).
+    const exportRecapXLSX = async (ordersToExport) => {
         if (ordersToExport.length === 0) {
             displayNotification("Rien à exporter", "Aucune commande dans cet onglet", "warning");
             return;
@@ -220,26 +224,28 @@ function OrderTable() {
                     relay.city || "",
                     contact.phone,
                     contact.email,
-                    orderWeightKg(order).toFixed(3).replace('.', ','),
+                    Math.round(orderWeightKg(order) * 1000) / 1000,
                 ]);
             }
 
             const header = ["Référence", "Destinataire", "N° colis", "N° point relais",
                 "Nom point relais", "Adresse point relais", "CP point relais", "Ville point relais",
                 "Tél destinataire", "Mail destinataire", "Poids (kg)"];
-            const escape = (v) => {
-                const str = String(v ?? "");
-                return /[";\n\r]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
-            };
-            const csv = [header, ...rows].map(r => r.map(escape).join(";")).join("\r\n");
+            const POIDS = header.length - 1;
+            const sheetData = [
+                header.map(h => ({ value: h, fontWeight: 'bold' })),
+                ...rows.map(r => r.map((v, i) => (
+                    i === POIDS
+                        ? { value: v, type: Number, format: '0.000' }
+                        : { value: String(v ?? ""), type: String }
+                ))),
+            ];
+            const columns = [14, 24, 17, 14, 28, 32, 10, 20, 15, 30, 10].map(width => ({ width }));
 
-            const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = `recap_colis_${activeTab}_${new Date().toISOString().split("T")[0]}.csv`;
-            a.click();
-            URL.revokeObjectURL(url);
+            // Bibliothèque chargée seulement au moment de l'export
+            const { default: writeExcelFile } = await import('write-excel-file/browser');
+            await writeExcelFile(sheetData, { columns, stickyRowsCount: 1 })
+                .toFile(`recap_colis_${activeTab}_${new Date().toISOString().split("T")[0]}.xlsx`);
 
             const missing = rows.filter(r => !r[2]).length;
             if (missing > 0) {
@@ -715,12 +721,12 @@ async function generateInvoice(order) {
                         ✅ Livrées ({deliveredOrders.length})
                     </button>
                     <button
-                        onClick={() => exportRecapCSV(displayOrders)}
+                        onClick={() => exportRecapXLSX(displayOrders)}
                         disabled={isExporting || displayOrders.length === 0}
                         className="ml-auto px-6 py-3 rounded-lg font-semibold transition bg-rayonorange text-white hover:opacity-90 disabled:opacity-50"
                         title="Exporter le récapitulatif des colis de cet onglet (fichier des livraisons DPD)"
                     >
-                        {isExporting ? "⏳ Export..." : "📄 Exporter le récap colis (CSV)"}
+                        {isExporting ? "⏳ Export..." : "📄 Exporter le récap colis (Excel)"}
                     </button>
                 </div>
 
