@@ -1,3 +1,9 @@
+## V19 et test-4.7.7 - 2026-12-02
+- Récap colis : poids total, téléphone destinataire, n° colis DPD et point relais enregistrés ; export Excel
+- sendmail : expéditeur réglé dans les templates Brevo
+- Information Bénéficiaire visible par le bénéficiaire
+
+
 ## [test-4.6.3] - 2026-10-06
 ### Corrigé
 - **Paiement refusé au-delà d'une dizaine d'articles.** Le panier était transmis à Stripe sous forme d'identifiants et de quantités ; un identifiant UUID occupant 36 caractères, la limite de 500 caractères par métadonnée était dépassée et la transaction échouait. Le panier est désormais déposé dans une nouvelle table `PendingCheckout` avant la redirection, Stripe n'en recevant plus que la référence — taille fixe, quel que soit le nombre d'articles. La ligne est supprimée une fois la commande enregistrée, et un passage quotidien à 3 h élimine les paiements abandonnés.
