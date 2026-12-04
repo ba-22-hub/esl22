@@ -67,7 +67,7 @@ serve(async (req) => {
     // la même date que l'originale.
     const { data: cartRow, error: cartReadError } = await supabaseAdmin
       .from("cart")
-      .select("created_at")
+      .select("created_at, content, shippingWeightKg")
       .eq("id", cartId)
       .single();
 
@@ -87,6 +87,40 @@ serve(async (req) => {
       year: "numeric"
     });
 
+    // ── Poids (demande des préparateurs) ─────────────────────────────────
+    // Même règle que OrderTable.jsx : poids figé à l'expédition DPD s'il
+    // existe, sinon produits (weight en g × quantité) + emballage
+    // (constants.packagingWeight, en g).
+    const parseContent = (c) => {
+      try { return Array.isArray(c) ? c : JSON.parse(c || "[]"); } catch { return []; }
+    };
+    const dbContent = parseContent(cartRow.content);
+    // Poids unitaire en g : celui transmis par l'appelant, sinon celui du panier en base
+    const unitWeightG = (item) => {
+      const fromItem = parseFloat(item.weight);
+      if (!isNaN(fromItem)) return fromItem;
+      const match = dbContent.find((p) => p.id === item.id || p.name === item.name);
+      return parseFloat(match?.weight) || 0;
+    };
+    const productsG = items.reduce(
+      (acc, item) => acc + unitWeightG(item) * (parseFloat(item.quantity) || 0), 0);
+
+    let totalWeightKg;
+    if (cartRow.shippingWeightKg != null) {
+      totalWeightKg = parseFloat(cartRow.shippingWeightKg);
+    } else {
+      const { data: packagingData } = await supabaseAdmin
+        .from("constants")
+        .select("value")
+        .eq("name", "packagingWeight")
+        .maybeSingle();
+      const packagingG = parseFloat(packagingData?.value ?? 0) || 0;
+      totalWeightKg = (productsG + packagingG) / 1000;
+    }
+    const formatKg = (kg) =>
+      `${kg.toLocaleString("fr-FR", { minimumFractionDigits: 3, maximumFractionDigits: 3, useGrouping: false })} kg`;
+    // ─────────────────────────────────────────────────────────────────────
+
     const doc = new jsPDF();
     doc.setFontSize(16);
     doc.text("Facture BA22 - ESL22", 14, 20);
@@ -97,10 +131,11 @@ serve(async (req) => {
     doc.text(`${client.address}, ${client.postalCode} ${client.city}`, 14, 52);
     autoTable(doc, {
       startY: 61,
-      head: [["Produit", "Qté", "Prix unitaire", "Total"]],
+      head: [["Produit", "Qté", "Poids", "Prix unitaire", "Total"]],
       body: items.map((item) => [
         item.name,
         item.quantity,
+        formatKg((unitWeightG(item) * (parseFloat(item.quantity) || 0)) / 1000),
         `${item.salePrice.toFixed(2)} €`,
         `${(item.salePrice * item.quantity).toFixed(2)} €`
       ])
@@ -109,6 +144,7 @@ serve(async (req) => {
     const finalY = doc.lastAutoTable.finalY || 66;
     doc.text(`Frais de livraison : ${shippingCost.toFixed(2)} €`, 14, finalY + 10);
     doc.text(`Total : ${totalPrice.toFixed(2)} €`, 14, finalY + 18);
+    doc.text(`Poids total du colis (emballage compris) : ${formatKg(totalWeightKg)}`, 14, finalY + 28);
 
     const pdfBytes = doc.output("arraybuffer");
     const fileName = `${client.id}/facture-${cartId}.pdf`;
