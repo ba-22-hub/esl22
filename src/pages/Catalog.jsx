@@ -7,6 +7,8 @@ import { useNavigate } from 'react-router-dom';
 
 import Loading from '@common/Loading.jsx'
 import ProductCarousel from '@common/ProductCarouselCatalog.jsx'
+import { getImageUrl } from '@lib/imageUrl.js'
+
 /*
  * The Catalog page.
  * @returns {React.ReactElement} Catalog component.
@@ -36,22 +38,10 @@ const SearchBar = () => {
       if (error) {
         displayNotification("Erreur lors du téléchargement des produits", error.message, "danger")
       } else {
-        const productsWithImages = await Promise.all(
-          data.map(async product => {
-            const { data: imgData, error: imgError } = await supabase
-              .storage
-              .from("images")
-              .download(product.image_name);
-
-            if (imgError) {
-              displayNotification("Erreur lors du téléchargement de l'image " + product.image_name, imgError.message, "warning")
-            } else {
-              product.imageUrl = URL.createObjectURL(imgData);
-            }
-            return product;
-          })
-        );
-
+        const productsWithImages = data.map(product => ({
+          ...product,
+          imageUrl: getImageUrl(product.image_name)
+        }));
         setProducts(productsWithImages);
       }
       setLoading(false);
@@ -109,21 +99,10 @@ function Catalog() {
       if (error) {
         displayNotification("Erreur lors du téléchargement des produits", error.message, "danger")
       } else {
-        const productsWithImages = await Promise.all(
-          data.map(async product => {
-            const { data: imgData, error: imgError } = await supabase
-              .storage
-              .from("images")
-              .download(product.image_name);
-
-            if (imgError) {
-              displayNotification("Erreur lors du téléchargement de l'image " + product.image_name, imgError.message, "warning")
-            } else {
-              product.imageUrl = URL.createObjectURL(imgData);
-            }
-            return product;
-          })
-        );
+        const productsWithImages = data.map(product => ({
+          ...product,
+          imageUrl: getImageUrl(product.image_name)
+        }));
 
         setProductsByCategory(prevData => ({
           ...prevData,

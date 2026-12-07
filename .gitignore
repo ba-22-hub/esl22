@@ -8,3 +8,6 @@ dist/
 schema.sql
 supabase/.temp
 *.kate-swp
+
+# Fichiers d environnement locaux (secrets)
+.env*.local
