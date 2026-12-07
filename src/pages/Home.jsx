@@ -18,6 +18,7 @@ import file from "@assets/Assets/file.png"
 import cart from "@assets/Assets/cart.png"
 import content from "../content/home_content.json"
 import cotesArmor from "@assets/esl22/Logo_Côtes d'Armor.jpeg"
+import { getImageUrl } from '@lib/imageUrl.js'
 
 function Home() {
     const [products, setProducts] = useState([])
@@ -49,21 +50,10 @@ function Home() {
             if (error) {
                 displayNotification("Erreur lors du téléchargement des produits", error.message, "danger")
             } else {
-                const productsWithImages = await Promise.all(
-                    data.map(async product => {
-                        const { data: imgData, error: imgError } = await supabase
-                            .storage
-                            .from("images")
-                            .download(product.image_name);
-
-                        if (imgError) {
-                            displayNotification("Erreur lors du téléchargement de l'image " + product.image_name, imgError.message, "warning")
-                        } else {
-                            product.imageUrl = URL.createObjectURL(imgData);
-                        }
-                        return product;
-                    })
-                );
+              const productsWithImages = data.map(product => ({
+                    ...product,
+                    imageUrl: getImageUrl(product.image_name)
+                }));
                 setProducts(productsWithImages)
             }
         };

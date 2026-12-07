@@ -1,5 +1,6 @@
 import { displayNotification } from '@lib/displayNotification.jsx'
 import { supabase } from './supabaseClient.js';
+import { resizeImage } from './resizeImage.js';
 
 // helper to normalize image names
 //
@@ -33,6 +34,15 @@ function normalizeFileName(fileName) {
   return cleanExtension ? `${cleanBase}.${cleanExtension}` : cleanBase;
 }
 
+// Prépare l'image choisie dans l'admin : réduction (800 px, ~100 Ko)
+// et nom définitif unique, horodaté. Le résultat est déjà normalisé,
+// donc normalizeFileName() ne le modifie plus dans uploadImage().
+async function prepareImage(file) {
+  const optimized = await resizeImage(file);
+  const finalName = `${Date.now()}-${normalizeFileName(optimized.name)}`;
+  return new File([optimized], finalName, { type: optimized.type });
+}
+
 async function uploadImage(image, imageName, bucket = 'images') {
   // Uploads the image to Supabase public bucket
   if (imageName) {
@@ -40,7 +50,11 @@ async function uploadImage(image, imageName, bucket = 'images') {
 
     const { data: uploadData, error: uploadError } =
       await supabase.storage.from(bucket).upload(
-        normalizedName, image, { upsert: true });
+          normalizedName, image, {
+          upsert: true,
+          cacheControl: '31536000',          // 1 an : le nom est unique
+          contentType: image.type || undefined,
+        });
 
     if (uploadError) {
       displayNotification('Erreur lors de l\'upload de l\'image ' + normalizedName, uploadError.message, 'danger')
@@ -55,4 +69,4 @@ async function uploadImage(image, imageName, bucket = 'images') {
   }
 }
 
-export { uploadImage, normalizeFileName };
+export { uploadImage, normalizeFileName, prepareImage };

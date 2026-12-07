@@ -14,7 +14,7 @@
 // Importing dependencies
 import { useEffect, useState, useRef } from "react";
 import { supabase } from "@lib/supabaseClient";
-import { uploadImage, normalizeFileName } from '@lib/uploadImage.js'
+import { uploadImage, normalizeFileName, prepareImage } from '@lib/uploadImage.js'
 import { useAuthor } from '@context/AuthorContext';
 import { useNavigate } from 'react-router-dom';
 import { displayNotification } from '@lib/displayNotification.jsx';
@@ -27,6 +27,7 @@ import Loading from '@common/Loading.jsx';
 // Importing assets
 import roundLogo from "@assets/logos/roundLogo.png"
 
+import { getImageUrl } from '@lib/imageUrl.js'
 
 function ProductTable() {
   const categoriesList = ["légumes", "fruits", "féculents", "conserves", "hygiène", "autre"]
@@ -82,25 +83,13 @@ function ProductTable() {
       displayNotification("Erreur lors du chargment des produits", error.message, "danger")
     }
     else {
-      setProducts(data)
-      data.forEach(async product => {
-        const { data: imgData, error: imgError } = await supabase
-          .storage
-          .from("images")
-          .download(product.image_name);
-
-        if (imgError) {
-          displayNotification("Erreur lors du téléchargement de l'image " + product.image_name, imgError.message, "warning")
-        } else {
-          const url = URL.createObjectURL(imgData);
-          setProductImages(prev => ({
-            ...prev,
-            [product.id]: url
-          }));
-        }
-        return product;
-      })
-    }
+        setProducts(data)
+        const images = {}
+        data.forEach(product => {
+          images[product.id] = getImageUrl(product.image_name)
+        })
+        setProductImages(images)
+      }
   };
 
   const { isAdmin, loading } = useAuthor()
@@ -241,28 +230,18 @@ function ProductTable() {
     fetchProducts();
   }
 
-  const BrowseImage = (newProduct, product) => {
-    const handleFileUpload = e => {
+    // Sélection d'une image pour un NOUVEAU produit
+  // (BrowseImage n'est utilisé que dans le formulaire d'ajout)
+  const BrowseImage = () => {
+    const handleFileUpload = async (e) => {
       const { files } = e.target;
-      if (files && files.length) {
-        const normalizedName = normalizeFileName(files[0].name);
-        {
-          newProduct ? (
-            setFormData(prevData => ({
-              ...prevData,
-              image_name: normalizedName
-            }))
-          ) : (
-            () => handleEdit(product),
-            setEditedValues(prevData => ({
-              ...prevData,
-              image_name: normalizedName
-            })),
-            () => handleChangeInProd(product)
-          )
-        }
-        setImage(files[0]);
-      }
+      if (!files || !files.length) return;
+      const prepared = await prepareImage(files[0]);
+      setFormData(prevData => ({
+        ...prevData,
+        image_name: prepared.name
+      }));
+      setImage(prepared);
     };
 
     const onButtonClick = () => {
@@ -285,6 +264,7 @@ function ProductTable() {
     );
   };
 
+  // Changement de l'image d'un produit EXISTANT
   const BrowseImageChange = (product) => {
     const handleFileUpload = async (e) => {
       async function fetchOldImageName() {
@@ -304,15 +284,13 @@ function ProductTable() {
       await fetchOldImageName();
 
       const { files } = e.target;
-      if (files && files.length) {
-        const normalizedName = normalizeFileName(files[0].name);
-        () => handleEdit(product),
-          setEditedValues(prevData => ({
-            ...prevData,
-            image_name: normalizedName
-          }))
-      }
-      setImage(files[0]);
+      if (!files || !files.length) return;
+      const prepared = await prepareImage(files[0]);
+      setEditedValues(prevData => ({
+        ...prevData,
+        image_name: prepared.name
+      }));
+      setImage(prepared);
     };
 
     const onButtonClick = () => {

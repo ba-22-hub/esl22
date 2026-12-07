@@ -33,6 +33,8 @@ import Loading from "@common/Loading.jsx";
 // Importing assets
 import roundLogo from "@assets/logos/roundLogo.png"
 
+import { getImageUrl } from '@lib/imageUrl.js'
+
 // Composant mémoïsé pour éviter les re-renders inutiles
 const DisplayProductCard = memo(({ product, quantity, onAdd, onRemove, roundTwoDigits }) => {
     return (
@@ -354,19 +356,10 @@ function Cart() {
                 displayNotification("Erreur de chargement des produits", error.message, "danger")
                 setLoading(false);
             } else {
-                const productsWithImages = await Promise.all(
-                    data.map(async product => {
-                        const { data: imgData, error: imgError } = await supabase
-                            .storage
-                            .from("images")
-                            .download(product.image_name);
-
-                        if (!imgError && imgData) {
-                            product.imageUrl = URL.createObjectURL(imgData);
-                        }
-                        return product;
-                    })
-                );
+                const productsWithImages = data.map(product => ({
+                    ...product,
+                    imageUrl: getImageUrl(product.image_name)
+                }));
                 setProductsInCart(productsWithImages);
                 setLoading(false);
             }
