@@ -27,6 +27,12 @@
 // 2026-12-02    Louvel       Export du récap colis en Excel (.xlsx) au lieu du
 //                            CSV : le tableur supprimait le 0 du téléphone et
 //                            affichait le n° colis en notation scientifique
+// 2026-12-09    Louvel       Retour arrière d'une expédition (colis endommagé
+//                            par DPD, à renvoyer) : bouton « Nouvelle étiquette »
+//                            (commandes Expédiées uniquement, avec mise en garde)
+//                            qui repasse la commande en "Payée" ; l'expédition
+//                            annulée (n° colis, étiquette…) est archivée dans
+//                            shippingHistory ; référence DPD suffixée -R1, -R2…
 //
 // =============================================================================
 
@@ -98,6 +104,7 @@ function OrderTable() {
                 pickupPointZip,
                 pickupPointCity,
                 shippingWeightKg,
+                shippingHistory,
                 User: client_id (
                 firstName,
                 lastName,
@@ -280,7 +287,10 @@ function OrderTable() {
             // ─────────────────────────────────────────────────────────────────
 
             const shippingDate = new Date().toISOString().split("T")[0];
-            const referenceNumber = `CMD-${order.id}`;
+            // Réexpédition après retour arrière : référence distincte (-R1, -R2…)
+            // pour ne pas confondre les deux colis dans le suivi DPD.
+            const resendCount = Array.isArray(order.shippingHistory) ? order.shippingHistory.length : 0;
+            const referenceNumber = resendCount > 0 ? `CMD-${order.id}-R${resendCount}` : `CMD-${order.id}`;
 
             const userData = await (async () => {
                 // Pour un colis urgent, le compte à l'origine de la commande est
@@ -541,6 +551,88 @@ function OrderTable() {
     const prepareDPD = (id) => generateDPDLabel(orders.find(o => o.id === id), updateOrderStatus(id, 'validated', `Commande ${id} marquée comme "En préparation DPD" ✅`));
     const markAsShipped = (id) => updateOrderStatus(id, 'shipped', `Commande ${id} marquée comme "Expédiée" ✅`);
     const confirmDelivery = (id) => updateOrderStatus(id, 'delivered', `Commande ${id} marquée comme "Livrée" ✅`);
+
+    /**
+     * Retour arrière d'une expédition : la commande repasse en "Payée" pour
+     * pouvoir générer une nouvelle étiquette DPD (colis endommagé, perdu,
+     * étiquette erronée…). Les données de l'expédition annulée sont archivées
+     * dans shippingHistory avant d'être vidées. Le stock n'est pas modifié.
+     */
+    const revertToPaid = async (order) => {
+        // Réservé aux commandes expédiées (colis remis à DPD puis endommagé,
+        // perdu ou retourné). Pas de retour arrière pour les autres statuts.
+        if (order.status !== 'shipped') return;
+
+        const ok = window.confirm(
+            `⚠️ ATTENTION — Commande ${order.id} (Expédiée)\n\n` +
+            `Cette action est réservée au cas où le colis doit être RENVOYÉ ` +
+            `(colis endommagé, perdu ou retourné par DPD).\n\n` +
+            `• La commande repassera en "Payée" et une NOUVELLE étiquette DPD devra être générée.\n` +
+            `• L'étiquette actuelle${order.parcelNumber ? ` (colis ${order.parcelNumber})` : ""} ne devra plus être utilisée : ` +
+            `conservez-la pour la réclamation DPD.\n` +
+            `• Le stock n'est PAS modifié : si le colis est refait avec de nouveaux produits, corrigez le stock à la main.\n\n` +
+            `Continuer ?`
+        );
+        if (!ok) return;
+
+        const reason = window.prompt(
+            `Motif du renvoi de la commande ${order.id} (obligatoire) :`,
+            "Colis endommagé par DPD"
+        );
+        if (reason === null) return;           // Annuler
+        if (!reason.trim()) {
+            displayNotification("Retour arrière annulé", "Le motif est obligatoire.", "warning");
+            return;
+        }
+
+        const history = Array.isArray(order.shippingHistory) ? order.shippingHistory : [];
+        const entry = {
+            date: new Date().toISOString(),
+            fromStatus: order.status,
+            reason: reason.trim(),
+            parcelNumber: order.parcelNumber || null,
+            referenceNumber: order.referenceNumber || null,
+            labelFileName: order.shippingLabelFileName || null,
+            shippingWeightKg: order.shippingWeightKg ?? null,
+            pickupPointName: order.pickupPointName || null,
+        };
+
+        const { data, error } = await supabase
+            .from("cart")
+            .update({
+                status: "paid",
+                delivered: false,
+                referenceNumber: null,
+                shippingLabelFileName: null,
+                parcelNumber: null,
+                pickupPointName: null,
+                pickupPointAddress: null,
+                pickupPointZip: null,
+                pickupPointCity: null,
+                shippingWeightKg: null,
+                shippingHistory: [...history, entry],
+            })
+            .eq("id", order.id)
+            .eq("status", order.status)        // garde-fou : statut inchangé entre-temps
+            .select("id");
+
+        if (error) {
+            displayNotification("Erreur de retour arrière", error.message, "danger");
+            return;
+        }
+        if (!data || data.length === 0) {
+            displayNotification("Retour arrière impossible", "Le statut de la commande a changé entre-temps : rechargez la page.", "warning");
+            fetchOrders();
+            return;
+        }
+        displayNotification(
+            "Commande repassée en Payée",
+            `Commande ${order.id} : utilisez « Préparer DPD » pour générer la nouvelle étiquette.`,
+            "success"
+        );
+        setActiveTab('paid');
+        fetchOrders();
+    };
 
 
     if (loading || loadingOrders) {
@@ -968,7 +1060,35 @@ async function generateInvoice(order) {
                                                     ✅ Confirmer la livraison
                                                 </button>
                                             )}
+                                            {order.status === 'shipped' && (
+                                                <button
+                                                    onClick={() => revertToPaid(order)}
+                                                    className="px-6 py-3 bg-white border border-red-300 text-red-600 hover:bg-red-50 rounded-lg font-semibold transition"
+                                                    title="Colis endommagé, perdu ou étiquette erronée : repasser en Payée pour régénérer l'étiquette DPD"
+                                                >
+                                                    ↩ Nouvelle étiquette
+                                                </button>
+                                            )}
                                         </div>
+
+                                        {/* Expéditions annulées (retours arrière) */}
+                                        {Array.isArray(order.shippingHistory) && order.shippingHistory.length > 0 && (
+                                            <div className="mt-4 bg-red-50 p-4 rounded-lg border border-red-200">
+                                                <label className="text-xs font-medium text-red-700 block mb-2">
+                                                    Expéditions annulées ({order.shippingHistory.length})
+                                                </label>
+                                                <ul className="space-y-1 text-sm text-gray-800">
+                                                    {order.shippingHistory.map((h, i) => (
+                                                        <li key={i}>
+                                                            {new Date(h.date).toLocaleString('fr-FR')} — {h.reason}
+                                                            {h.parcelNumber && <> — colis <span className="font-mono select-all">{h.parcelNumber}</span></>}
+                                                            {h.referenceNumber && <> ({h.referenceNumber})</>}
+                                                            {h.fromStatus && <> — était « {statusConfig[h.fromStatus]?.label || h.fromStatus} »</>}
+                                                        </li>
+                                                    ))}
+                                                </ul>
+                                            </div>
+                                        )}
                                     </div>
                                 )}
                             </div>
