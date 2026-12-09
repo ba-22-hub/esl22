@@ -482,7 +482,10 @@ function OrderTable() {
                 throw new Error("Le PDF généré est vide ou invalide");
             }
 
-            const fileName = `label-${order.id}.pdf`;
+            // Renvoi : nouveau fichier (label-{id}-R1.pdf…) plutôt que d'écraser
+            // l'ancienne étiquette — le bucket "labels" n'autorise pas l'UPDATE
+            // (RLS) et l'étiquette annulée reste ainsi archivée.
+            const fileName = resendCount > 0 ? `label-${order.id}-R${resendCount}.pdf` : `label-${order.id}.pdf`;
 
             const url = URL.createObjectURL(pdfBlob);
             const a = document.createElement('a');
