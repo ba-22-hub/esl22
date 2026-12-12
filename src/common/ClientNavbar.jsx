@@ -1,8 +1,7 @@
 import { Link } from "react-router-dom";
 import { useState } from "react";
 import { useAuthor } from "@context/AuthorContext.jsx";
-import esl22Logo from "../assets/esl22/round_Logo_ESL22_circle_bleu.png";
-import banqueLogo from "../assets/logos/logo_ba_Côtes_d'Armor.jpg";
+import esl22Logo from "../assets/esl22/logo-compact.png";
 import avatar from "@assets/Assets/avatar2.png"
 
 function ClientNavbar() {
@@ -14,31 +13,16 @@ function ClientNavbar() {
             <div className="max-w-full mx-auto px-4 sm:px-6 lg:px-8">
                 {/* Première ligne : Logo + Boutons utilisateur */}
                 <div className="flex justify-between items-center h-28">
-                     {/* Logos + baseline */}
-                    <div className="space-y-6">
-                        <div className="flex items-center gap-8">
-                            <Link to="/" className="flex items-center">
-                                <img
-                                    src={esl22Logo}
-                                    alt="ESL22 logo"
-                                    className="h-24 w-auto object-contain"
-                                />
-                            </Link>
-
-                            <a
-                                href="https://www.banquealimentaire.org"
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="flex items-center"
-                            >
-                                <img
-                                    src={banqueLogo}
-                                    alt="Banques Alimentaires"
-                                    className="h-16 w-auto object-contain"
-                                />
-                            </a>
-                        </div>
-                    </div>
+                    {/* Logo ESL22 compact (plante + ESL22) : le logo complet,
+                        avec ses lignes de texte, serait illisible à cette
+                        hauteur. Il est réservé aux supports en grand format. */}
+                    <Link to="/" className="flex items-center flex-shrink-0">
+                        <img
+                            src={esl22Logo}
+                            alt="ESL22 — Épicerie Solidaire en Ligne, un service de la Banque Alimentaire des Côtes d'Armor"
+                            className="h-14 sm:h-16 w-auto object-contain"
+                        />
+                    </Link>
 
                     {/* Navigation centrale - visible à partir de lg */}
                     <div className="hidden lg:flex items-center space-x-2">

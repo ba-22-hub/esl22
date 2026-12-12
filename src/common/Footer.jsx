@@ -1,7 +1,7 @@
 import React from "react";
 import { Link, useNavigate } from "react-router-dom";
 
-import esl22Logo from "../assets/esl22/round_Logo_ESL22_circle_bleu.png";
+import esl22Logo from "../assets/esl22/logo-compact.png";
 import banqueLogo from "../assets/logos/logo_ba_Côtes_d'Armor.webp";
 
 const Footer = () => {
@@ -15,28 +15,16 @@ const Footer = () => {
 
                     {/* Logos + baseline */}
                     <div className="space-y-6">
-                        <div className="flex items-center gap-8">
-                            <Link to="/" className="flex items-center">
-                                <img
-                                    src={esl22Logo}
-                                    alt="ESL22 logo"
-                                    className="h-28 w-auto object-contain"
-                                />
-                            </Link>
-
-                            <a
-                                href="https://www.banquealimentaire.org"
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="flex items-center"
-                            >
-                                <img
-                                    src={banqueLogo}
-                                    alt="Banques Alimentaires des Côtes d'Armor"
-                                    className="h-16 w-auto object-contain"
-                                />
-                            </a>
-                        </div>
+                        {/* Le logo est sur fond transparent avec du texte bleu
+                            marine : sur le bleu du pied de page il disparaîtrait,
+                            d'où le cartouche blanc. */}
+                        <Link to="/" className="inline-block bg-white rounded-xl p-3 shadow-md">
+                            <img
+                                src={esl22Logo}
+                                alt="ESL22 — Épicerie Solidaire en Ligne, un service de la Banque Alimentaire des Côtes d'Armor"
+                                className="h-16 w-auto object-contain"
+                            />
+                        </Link>
 
                         <p className="text-sm text-blue-100 leading-relaxed max-w-xs">
                             L' <span className="font-semibold text-white">Epicerie en Ligne </span> est une initiative des Banques Alimentaires des Côtes d'Armor.
