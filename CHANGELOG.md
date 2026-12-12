@@ -1,3 +1,8 @@
+## V23 - 2026-12-12
+- Commandes : bouton « ↩ Nouvelle étiquette » pour renvoyer un colis endommagé, perdu ou retourné (#119). La commande repasse de « expédiée » à « payée », l'expédition annulée est archivée (n° colis, étiquette, poids, relais) et la nouvelle étiquette est enregistrée sous label-{id}-R{n}.pdf ; le stock n'est pas modifié. Migration : colonne cart.shippingHistory
+- Facture : produits regroupés par rayon (légumes, fruits, féculents, conserves, hygiène, autre), avec le nombre d'articles et le poids de chaque rayon (#120). S'applique aux nouvelles factures.
+
+
 ## V19 et test-4.7.7 - 2026-12-02
 - Récap colis : poids total, téléphone destinataire, n° colis DPD et point relais enregistrés ; export Excel
 - sendmail : expéditeur réglé dans les templates Brevo
