@@ -1,4 +1,11 @@
 // supabase/functions/create-invoice/index.ts
+// =============================================================================
+// HISTORIQUE DES MODIFICATIONS
+// =============================================================================
+// 2026-12-04    Louvel       #114 : poids par ligne et poids total du colis
+// 2026-12-12    Louvel       #120 : lignes regroupées par catégorie (rayon),
+//                            intertitre avec nombre d'articles et poids
+// =============================================================================
 import { serve } from "https://deno.land/std/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { jsPDF } from "https://esm.sh/jspdf@2.5.1";
@@ -129,16 +136,80 @@ serve(async (req) => {
     doc.text(`Date : ${issueDate}`, 14, 36);
     doc.text(`${client.firstName} ${client.lastName}`, 14, 46);
     doc.text(`${client.address}, ${client.postalCode} ${client.city}`, 14, 52);
+    // ── Regroupement par catégorie (ticket #120) ─────────────────────────
+    // Les préparateurs remplissent le colis rayon par rayon : les lignes sont
+    // regroupées par catégorie, dans l'ordre de l'enum "categories" (légumes,
+    // fruits, féculents, conserves, hygiène, autre), avec pour chaque rayon
+    // un intertitre donnant le nombre d'articles et le poids. La catégorie
+    // n'est pas figée dans cart.content : elle est lue dans products. Un
+    // produit supprimé depuis la commande tombe dans « autre ».
+    const DEFAULT_CATEGORY_ORDER = ["légumes", "fruits", "féculents", "conserves", "hygiène", "autre"];
+    let categoryOrder = DEFAULT_CATEGORY_ORDER;
+    const { data: enumData, error: enumError } = await supabaseAdmin.rpc("get_categories_enum");
+    if (!enumError && Array.isArray(enumData) && enumData.length > 0) {
+      categoryOrder = enumData;
+    }
+
+    const itemIds = items.map((item) => item.id).filter(Boolean);
+    const categoryById = {};
+    const categoryByName = {};
+    if (itemIds.length > 0) {
+      const { data: productRows } = await supabaseAdmin
+        .from("products")
+        .select("id, name, category")
+        .in("id", itemIds);
+      (productRows || []).forEach((p) => {
+        categoryById[p.id] = p.category;
+        categoryByName[p.name] = p.category;
+      });
+    }
+    const categoryOf = (item) =>
+      categoryById[item.id] || categoryByName[item.name] || "autre";
+
+    const groups = new Map();
+    items.forEach((item) => {
+      const category = categoryOf(item);
+      if (!groups.has(category)) groups.set(category, []);
+      groups.get(category).push(item);
+    });
+    const rank = (category) => {
+      const i = categoryOrder.indexOf(category);
+      return i === -1 ? categoryOrder.length : i;
+    };
+    const sortedCategories = [...groups.keys()].sort(
+      (a, b) => rank(a) - rank(b) || a.localeCompare(b, "fr"));
+
+    const tableBody = [];
+    sortedCategories.forEach((category) => {
+      const groupItems = groups.get(category)
+        .slice()
+        .sort((a, b) => String(a.name).localeCompare(String(b.name), "fr"));
+      const groupCount = groupItems.reduce(
+        (acc, item) => acc + (parseFloat(item.quantity) || 0), 0);
+      const groupKg = groupItems.reduce(
+        (acc, item) => acc + unitWeightG(item) * (parseFloat(item.quantity) || 0), 0) / 1000;
+      const label = category.charAt(0).toUpperCase() + category.slice(1);
+      tableBody.push([{
+        content: `${label} — ${groupCount} article${groupCount > 1 ? "s" : ""} — ${formatKg(groupKg)}`,
+        colSpan: 5,
+        styles: { fontStyle: "bold", fillColor: [230, 236, 248], textColor: [27, 98, 212] }
+      }]);
+      groupItems.forEach((item) => {
+        tableBody.push([
+          item.name,
+          item.quantity,
+          formatKg((unitWeightG(item) * (parseFloat(item.quantity) || 0)) / 1000),
+          `${item.salePrice.toFixed(2)} €`,
+          `${(item.salePrice * item.quantity).toFixed(2)} €`
+        ]);
+      });
+    });
+    // ─────────────────────────────────────────────────────────────────────
+
     autoTable(doc, {
       startY: 61,
       head: [["Produit", "Qté", "Poids", "Prix unitaire", "Total"]],
-      body: items.map((item) => [
-        item.name,
-        item.quantity,
-        formatKg((unitWeightG(item) * (parseFloat(item.quantity) || 0)) / 1000),
-        `${item.salePrice.toFixed(2)} €`,
-        `${(item.salePrice * item.quantity).toFixed(2)} €`
-      ])
+      body: tableBody
     });
 
     const finalY = doc.lastAutoTable.finalY || 66;
