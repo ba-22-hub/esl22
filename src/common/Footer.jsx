@@ -52,7 +52,7 @@ const Footer = () => {
                         </a>
 
                         <a
-                            onClick={() => navigate("/operationg-charter")}
+                            onClick={() => navigate("/operating-charter")}
                             className="block text-sm text-blue-100 hover:text-rayonorange transition-colors duration-200 cursor-pointer"
                         >
                             Charte de fonctionnement
