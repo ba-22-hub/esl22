@@ -4,7 +4,6 @@ import ShapeNumber from "@common/ShapeNumber"
 
 // Importing assets
 import mosaique from "@assets/Photos/mosaïque_1.jpg"
-import bigRoundLogo from "@assets/esl22/round_Logo_ESL22_circle_orange.png"
 import beams from "@assets/Assets/Rayons-traits bleus.png"
 import livraison from "@assets/Photos/livraison.jpg"
 
@@ -195,18 +194,7 @@ function HowItWorks() {
                 <div className="lg:max-w-5xl mx-auto px-6 lg:px-12">
                     <div className="bg-gradient-to-br from-blue-50 to-white p-6 lg:p-8 rounded-2xl shadow-xl border-t-4 border-[#1B62D4]">
                         <div className="flex flex-col lg:flex-row items-center gap-6">
-
-                            {/* Logo */}
-                            <div className="hidden lg:block relative flex-shrink-0">
-                                <div className="absolute inset-0 bg-gradient-to-br from-[#1B62D4] to-[#FF8200] blur-2xl opacity-20 rounded-full"></div>
-                                <img
-                                    src={bigRoundLogo}
-                                    className="relative z-10 w-32 h-auto object-contain"
-                                    alt="ESL22 en ligne logo"
-                                />
-                            </div>
-
-                            {/* Texte */}
+                           {/* Texte */}
                             <div className="flex-1 text-center lg:text-left">
                                 <h2 className="text-[#1B62D4] text-2xl lg:text-3xl font-bold mb-2">
                                     Foire Aux Questions
