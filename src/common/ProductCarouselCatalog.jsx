@@ -1,6 +1,20 @@
+// =============================================================================
+// HISTORIQUE DES MODIFICATIONS
+// =============================================================================
+//
+// Date          Auteur        Description
+// ----------    ----------    -------------------------------------------------
+// 2026-12-14    Louvel       #121 : produits avec variantes. Les variantes d'un
+//                            même modèle (product_group) forment une seule
+//                            carte « à partir de X € » ; sa fenêtre propose un
+//                            choix par option (taille, couleur, flux…), les
+//                            valeurs épuisées sont barrées, et c'est la
+//                            variante choisie qui va au panier (inchangé).
+//
+// =============================================================================
 import "slick-carousel/slick/slick.css";
 import "slick-carousel/slick/slick-theme.css";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useCart } from "../context/CartContext.jsx";
 import Slider from "react-slick";
 import { supabase } from "../lib/supabaseClient";
@@ -8,6 +22,20 @@ import { useAuthor } from "../context/AuthorContext";
 
 import roundLogo from "../assets/esl22/logo_couleur_epi.png";
 import { displayNotification } from "../lib/displayNotification.jsx";
+import { groupProducts, findVariant, isValueAvailable, variantLabel } from "../lib/variants.js";
+
+// « 3 tailles · 2 couleurs · 3 flux »
+function optionsSummary(options) {
+  return options
+    .map((o) => {
+      const n = o.values.length;
+      const word = o.name.toLowerCase();
+      return `${n} ${n > 1 && !/[sxz]$/.test(word) ? word + "s" : word}`;
+    })
+    .join(" · ");
+}
+
+const euro = (v) => `${Number(v).toFixed(2).replace(/\.00$/, "")}€`;
 
 function SampleNextArrow(props) {
   const { className, style, onClick } = props;
@@ -57,6 +85,37 @@ function ProductCarousel({ data }) {
 
   const [stockIncertainThreshold, setStockIncertainThreshold] = useState(3);
   const [selectedProduct, setSelectedProduct] = useState(null);
+
+  // #121 : modèles des produits à variantes présents dans la liste
+  const [groupsById, setGroupsById] = useState({});
+  const [selectedGroup, setSelectedGroup] = useState(null);
+  const [selection, setSelection] = useState({});
+
+  const groupIds = useMemo(
+    () => [...new Set((data || []).map((p) => p.group_id).filter(Boolean))].sort().join(","),
+    [data]
+  );
+
+  useEffect(() => {
+    if (!groupIds) return;
+    const fetchGroups = async () => {
+      const { data: groups, error } = await supabase
+        .from("product_group")
+        .select("id, name, description, category, image_name, options")
+        .in("id", groupIds.split(","));
+      // En cas d'échec, groupProducts déduit noms et options des variantes.
+      if (error || !groups) return;
+      setGroupsById(Object.fromEntries(groups.map((g) => [g.id, g])));
+    };
+    fetchGroups();
+  }, [groupIds]);
+
+  const items = useMemo(() => groupProducts(data || [], groupsById), [data, groupsById]);
+
+  const openGroup = (group) => {
+    setSelection({});
+    setSelectedGroup(group);
+  };
 
 
   // Charger le threshold
@@ -236,15 +295,189 @@ function ProductCarousel({ data }) {
     );
   }
 
+  // Carte d'un produit à variantes (#121)
+  function DisplayGroup({ group }) {
+    const inCart = group.variants.reduce(
+      (n, v) => n + (Number(cart?.content?.[String(v.id)]) || 0), 0);
+    return (
+      <div className="bg-white shadow-lg rounded-2xl overflow-hidden w-60 sm:w-64 lg:w-72 transition-all duration-300 hover:shadow-2xl hover:-translate-y-2 border border-gray-100">
+        <div className="bg-gradient-to-br from-blue-50 to-white p-4 border-b-2 border-[#3435FF]">
+          <div className="flex justify-between items-center mb-2">
+            <div>
+              <div className="text-xs text-gray-500">à partir de</div>
+              <div className="text-[#FF8200] text-3xl font-bold">
+                {euro(group.minSalePrice)}
+              </div>
+            </div>
+            {inCart > 0 && (
+              <span className="px-2 py-1 bg-[#3435FF] text-white text-xs rounded-full font-semibold">
+                {inCart} au panier
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div className="relative bg-white h-48 flex items-center justify-center p-4">
+          <img
+            src={group.imageUrl || roundLogo}
+            alt={group.name}
+            className="max-h-full max-w-full object-contain"
+          />
+          {group.totalStock <= (group.productStockIncertainThreshold || stockIncertainThreshold) && (
+            <div className="absolute top-0 left-0 right-0 bg-[#FF8200] bg-opacity-95 text-white text-center py-2 px-4 font-bold text-sm shadow-lg">
+              STOCK INCERTAIN
+            </div>
+          )}
+        </div>
+
+        <div className="p-4">
+          <h3 className="text-[#3435FF] text-lg font-bold mb-1 line-clamp-2">
+            {group.name}
+          </h3>
+          <p className="text-xs text-gray-500 mb-2 min-h-[1rem]">{optionsSummary(group.options)}</p>
+
+          <button
+            className="w-full bg-gradient-to-r from-[#3435FF] to-[#5253ff] hover:from-[#5253ff] hover:to-[#3435FF] text-white py-2 rounded-lg font-semibold transition-all shadow-md hover:shadow-lg"
+            onClick={() => openGroup(group)}
+          >
+            Choisir taille, couleur…
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const chosenVariant = selectedGroup ? findVariant(selectedGroup, selection) : null;
+
   return (
     <div className="px-8 mx-auto mb-12  overflow-hidden">
       <Slider {...settings}>
-        {data.map(product => (
-          <div key={product.id} className="p-2 sm:p-4">
-            <DisplayProduct product={product} />
+        {items.map(item => (
+          <div key={item.id} className="p-2 sm:p-4">
+            {item.isGroup ? <DisplayGroup group={item} /> : <DisplayProduct product={item} />}
           </div>
         ))}
       </Slider>
+
+      {/* Fenêtre d'un produit à variantes (#121) */}
+      {selectedGroup && (
+        <div
+          className="fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center z-50 p-4 backdrop-blur-sm"
+          onClick={() => setSelectedGroup(null)}
+        >
+          <div
+            className="bg-white rounded-2xl shadow-2xl w-full max-w-4xl relative overflow-hidden max-h-[90vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="bg-gradient-to-r from-[#3435FF] to-[#5253ff] p-6 text-white">
+              <button
+                onClick={() => setSelectedGroup(null)}
+                className="absolute top-4 right-4 w-10 h-10 bg-white bg-opacity-20 hover:bg-opacity-30 rounded-full flex items-center justify-center text-white text-2xl font-bold transition-all"
+                aria-label="Fermer"
+              >
+                ✕
+              </button>
+              <h2 className="text-3xl font-bold pr-12">{selectedGroup.name}</h2>
+            </div>
+
+            <div className="p-6">
+              <div className="grid md:grid-cols-2 gap-6">
+                <div className="bg-gray-50 rounded-xl p-6 flex items-center justify-center">
+                  <img
+                    src={selectedGroup.imageUrl || roundLogo}
+                    alt={selectedGroup.name}
+                    className="max-h-80 max-w-full object-contain"
+                  />
+                </div>
+
+                <div>
+                  {selectedGroup.description && (
+                    <div className="mb-4 p-3 bg-blue-50 rounded-lg text-sm text-gray-700">
+                      {selectedGroup.description}
+                    </div>
+                  )}
+
+                  {selectedGroup.options.map((option) => (
+                    <div key={option.name} className="mb-4">
+                      <p className="text-sm font-bold text-[#3435FF] mb-2">{option.name}</p>
+                      <div className="flex flex-wrap gap-2">
+                        {option.values.map((value) => {
+                          const active = selection[option.name] === value;
+                          const available = isValueAvailable(selectedGroup, selection, option.name, value);
+                          return (
+                            <button
+                              key={value}
+                              type="button"
+                              onClick={() => setSelection((prev) => ({ ...prev, [option.name]: active ? undefined : value }))}
+                              title={available ? "" : "Épuisé avec les choix actuels"}
+                              className={
+                                "px-4 py-2 rounded-lg border-2 font-semibold transition " +
+                                (active
+                                  ? "border-[#3435FF] bg-[#3435FF] text-white"
+                                  : available
+                                    ? "border-[#3435FF] text-[#3435FF] hover:bg-blue-50"
+                                    : "border-gray-200 text-gray-400 line-through")
+                              }
+                            >
+                              {value}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
+
+                  <div className="border-t pt-4 mt-2">
+                    {chosenVariant ? (
+                      <>
+                        <div className="flex items-baseline gap-3 mb-1">
+                          <span className="text-4xl font-bold text-[#FF8200]">{euro(chosenVariant.salePrice)}</span>
+                          <span className="text-xl text-red-500 line-through">{euro(chosenVariant.price)}</span>
+                        </div>
+                        <div className="text-green-600 font-semibold mb-2">
+                          Économie : {(chosenVariant.price - chosenVariant.salePrice).toFixed(2)}€
+                        </div>
+                        {Number(chosenVariant.stock) > 0 ? (
+                          <>
+                            {chosenVariant.stock <= (chosenVariant.productStockIncertainThreshold || stockIncertainThreshold) && (
+                              <p className="text-[#FF8200] font-bold mb-2">⚠️ Stock incertain</p>
+                            )}
+                            <p className="text-gray-700 mb-3">{chosenVariant.stock} unité(s) disponible(s)</p>
+                            <DisplayButtons product={chosenVariant} />
+                          </>
+                        ) : (
+                          <p className="text-red-600 font-semibold">Épuisé dans ce choix</p>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        <div className="text-sm text-gray-500">à partir de</div>
+                        <div className="text-4xl font-bold text-[#FF8200] mb-2">{euro(selectedGroup.minSalePrice)}</div>
+                        <p className="text-gray-600">
+                          Choisissez {selectedGroup.options.map((o) => o.name.toLowerCase()).join(", ")} pour voir le prix et ajouter au panier.
+                        </p>
+                      </>
+                    )}
+                  </div>
+
+                  {selectedGroup.variants.some((v) => cart?.content?.[String(v.id)]) && (
+                    <div className="mt-4 p-3 bg-gray-50 rounded-lg text-sm">
+                      <p className="font-bold text-[#3435FF] mb-1">Dans votre panier</p>
+                      {selectedGroup.variants
+                        .filter((v) => cart?.content?.[String(v.id)])
+                        .map((v) => (
+                          <p key={v.id} className="text-gray-700">
+                            {variantLabel(v.variant, selectedGroup.options)} × {cart.content[String(v.id)]}
+                          </p>
+                        ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {selectedProduct && (
         <div

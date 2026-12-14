@@ -168,3 +168,102 @@ export function rowsToProducts(group, rows, options, stockIncertainThreshold = n
     variant: Object.fromEntries(options.map((o) => [o.name, r.variant[o.name]])),
   }));
 }
+
+// ─── Affichage côté bénéficiaire (catalogue, accueil) ───────────────────────
+
+/**
+ * Nom du modèle d'une variante, tiré de son nom complet : utile quand le
+ * modèle (product_group) n'a pas été chargé.
+ */
+export function baseName(product) {
+  const name = String(product?.name || "");
+  const i = name.indexOf(NAME_SEPARATOR);
+  return product?.group_id && i > 0 ? name.slice(0, i) : name;
+}
+
+// Options d'un modèle déduites de ses variantes (ordre de première apparition).
+function deriveOptions(variants) {
+  const order = [];
+  const values = {};
+  variants.forEach((v) => {
+    Object.entries(v.variant || {}).forEach(([opt, val]) => {
+      if (!values[opt]) { values[opt] = []; order.push(opt); }
+      if (!values[opt].includes(val)) values[opt].push(val);
+    });
+  });
+  return order.map((name) => ({ name, values: values[name] }));
+}
+
+/**
+ * Regroupe les variantes d'un même modèle en un seul élément d'affichage.
+ * Les produits simples sont renvoyés tels quels, à leur place ; un modèle
+ * prend la place de sa première variante dans la liste.
+ * @param {Object[]} products Lignes de products (avec imageUrl éventuel).
+ * @param {Object<string, Object>} [groupsById] Modèles chargés (product_group), par id.
+ * @returns {Object[]} Produits simples et éléments { isGroup: true, … }.
+ */
+export function groupProducts(products, groupsById = {}) {
+  const items = [];
+  const groups = new Map();
+  products.forEach((p) => {
+    if (!p.group_id) { items.push(p); return; }
+    let item = groups.get(p.group_id);
+    if (!item) {
+      item = { isGroup: true, id: `group-${p.group_id}`, group_id: p.group_id, variants: [] };
+      groups.set(p.group_id, item);
+      items.push(item);
+    }
+    item.variants.push(p);
+  });
+
+  groups.forEach((item) => {
+    const g = groupsById[item.group_id];
+    const first = item.variants[0];
+    const derived = deriveOptions(item.variants);
+    // Options du modèle, restreintes aux valeurs réellement présentes
+    // (une recherche peut n'avoir renvoyé qu'une partie des variantes).
+    const options = g?.options?.length
+      ? g.options
+          .map((o) => ({ name: o.name, values: o.values.filter((v) => item.variants.some((x) => x.variant?.[o.name] === v)) }))
+          .filter((o) => o.values.length > 0)
+      : derived;
+    const inStock = item.variants.filter((v) => Number(v.stock) > 0);
+    const priced = inStock.length ? inStock : item.variants;
+    Object.assign(item, {
+      name: g?.name || baseName(first),
+      description: g?.description ?? first.description,
+      category: g?.category || first.category,
+      image_name: g?.image_name ?? first.image_name,
+      imageUrl: first.imageUrl,
+      options,
+      minSalePrice: Math.min(...priced.map((v) => Number(v.salePrice))),
+      minPrice: Math.min(...priced.map((v) => Number(v.price))),
+      totalStock: item.variants.reduce((n, v) => n + (Number(v.stock) || 0), 0),
+      productStockIncertainThreshold: first.productStockIncertainThreshold,
+    });
+  });
+  return items;
+}
+
+/**
+ * Variante correspondant à une sélection complète, sinon null.
+ * @param {Object} group Élément renvoyé par groupProducts.
+ * @param {Object<string, string>} selection { Taille: "M", … }
+ */
+export function findVariant(group, selection) {
+  if (!group.options.every((o) => selection[o.name])) return null;
+  return group.variants.find((v) => group.options.every((o) => v.variant?.[o.name] === selection[o.name])) || null;
+}
+
+/**
+ * Une valeur est-elle encore possible, compte tenu des autres choix déjà
+ * faits ? Vrai s'il existe au moins une variante en stock qui la contient.
+ */
+export function isValueAvailable(group, selection, optionName, value) {
+  const wanted = { ...selection, [optionName]: value };
+  return group.variants.some(
+    (v) =>
+      Number(v.stock) > 0 &&
+      Object.entries(wanted).every(([opt, val]) => !val || v.variant?.[opt] === val)
+  );
+}
