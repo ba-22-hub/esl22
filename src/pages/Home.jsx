@@ -13,6 +13,7 @@ import instagram from "@assets/logos/instagram.png"
 import dpd from "@assets/logos/dpd.png"
 import mondialRelay from "@assets/logos/mondialRelay.png"
 import pickup from "@assets/logos/pickup.png"
+import electroDepot from "@assets/logos/electro-depot.png"
 import avatar from "@assets/Assets/avatar.png"
 import file from "@assets/Assets/file.png"
 import cart from "@assets/Assets/cart.png"
@@ -37,7 +38,8 @@ function Home() {
         "DPD": dpd,
         "Mondial Relay": mondialRelay,
         "Pickup": pickup,
-        "Département des Côtes d'Armor": cotesArmor
+        "Département des Côtes d'Armor": cotesArmor,
+         "Electro Dépôt": electroDepot,
     };
 
     const { hero, howToOrder, instagram: instagramContent, partners } = content.home;

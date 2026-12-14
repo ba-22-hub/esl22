@@ -88,7 +88,7 @@ function App() {
         <Route path="/Faq" element={<Faq />} />
         <Route path="/confidentiality" element={<Confidentiality />} />
         <Route path="/legal-mentions" element={<LegalMentions />} />
-        <Route path="/operationg-charter" element={<OperatingCharter />} />
+        <Route path="/operating-charter" element={<OperatingCharter />} />
         <Route path="/cgu" element={<Cgu />} />
         <Route path="/first-connection" element={<FirstConnection />} />
         {/* Gestion des fiches bénéficiaires "colis urgent" par un compte MDS.

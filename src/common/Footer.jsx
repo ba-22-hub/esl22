@@ -1,7 +1,6 @@
 import React from "react";
 import { Link, useNavigate } from "react-router-dom";
 
-import esl22Logo from "../assets/esl22/round_Logo_ESL22_circle_bleu.png";
 import banqueLogo from "../assets/logos/logo_ba_Côtes_d'Armor.webp";
 
 const Footer = () => {
@@ -9,42 +8,37 @@ const Footer = () => {
 
     return (
         <footer className="bg-[#1B62D4] mt-20">
-            <div className="max-w-7xl mx-auto px-6 lg:px-12 py-14">
+            <div className="max-w-7xl mx-auto px-6 lg:px-12 py-10">
 
-                <div className="grid md:grid-cols-4 gap-12 items-start">
+                <div className="grid md:grid-cols-4 gap-8 items-start">
 
                     {/* Logos + baseline */}
-                    <div className="space-y-6">
-                        <div className="flex items-center gap-8">
-                            <Link to="/" className="flex items-center">
-                                <img
-                                    src={esl22Logo}
-                                    alt="ESL22 logo"
-                                    className="h-28 w-auto object-contain"
-                                />
-                            </Link>
-
-                            <a
-                                href="https://www.banquealimentaire.org"
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="flex items-center"
-                            >
-                                <img
-                                    src={banqueLogo}
-                                    alt="Banques Alimentaires des Côtes d'Armor"
-                                    className="h-16 w-auto object-contain"
-                                />
-                            </a>
-                        </div>
-
+                    <div className="space-y-4">
+                        {/* Le logo est sur fond transparent avec du texte bleu
+                            marine : sur le bleu du pied de page il disparaîtrait,
+                            d'où le cartouche blanc. */}
                         <p className="text-sm text-blue-100 leading-relaxed max-w-xs">
-                            L' <span className="font-semibold text-white">Epicerie en Ligne </span> est une initiative des Banques Alimentaires des Côtes d'Armor.
+                            L'<span className="font-semibold text-white">Épicerie Solidaire en Ligne</span> est
+                            une initiative de la Banque Alimentaire des Côtes d'Armor.
                         </p>
+
+                        <a
+                            href="https://ba22.banquealimentaire.org/"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-block hover:opacity-80 transition-opacity duration-200"
+                            title="Site de la Banque Alimentaire des Côtes d'Armor"
+                        >
+                            <img
+                                src={banqueLogo}
+                                alt="Banque Alimentaire des Côtes d'Armor"
+                                className="h-10 lg:h-12 w-auto object-contain"
+                            />
+                        </a>
                     </div>
 
                     {/* Colonne 1 */}
-                    <div className="space-y-4">
+                    <div className="space-y-3">
                         <h4 className="text-white font-semibold text-base tracking-wide">
                             Informations
                         </h4>
@@ -64,7 +58,7 @@ const Footer = () => {
                         </a>
 
                         <a
-                            onClick={() => navigate("/operationg-charter")}
+                            onClick={() => navigate("/operating-charter")}
                             className="block text-sm text-blue-100 hover:text-rayonorange transition-colors duration-200 cursor-pointer"
                         >
                             Charte de fonctionnement
@@ -78,7 +72,7 @@ const Footer = () => {
                     </div>
 
                     {/* Colonne 2 */}
-                    <div className="space-y-4">
+                    <div className="space-y-3">
                         <h4 className="text-white font-semibold text-base tracking-wide">
                             Navigation
                         </h4>
@@ -121,16 +115,18 @@ const Footer = () => {
                     </div>
 
                     {/* Colonne 3 */}
-                    <div className="space-y-4">
+                    <div className="space-y-3">
                         <h4 className="text-white font-semibold text-base tracking-wide">
                             Contact
                         </h4>
 
+                        {/* <wbr /> : si la colonne est trop étroite, l'adresse
+                            se coupe proprement après le @ plutôt qu'au hasard. */}
                         <a
                             href="mailto:ba220.epicerie@banquealimentaire.org"
                             className="block text-sm text-blue-100 hover:text-rayonorange transition-colors duration-200"
                         >
-                            ba220.epicerie@banquealimentaire.org
+                            ba220.epicerie@<wbr />banquealimentaire.org
                         </a>
 
                         <a
@@ -146,21 +142,10 @@ const Footer = () => {
                 </div>
 
                 {/* Barre basse */}
-                <div className="border-t border-blue-400/30 mt-14 pt-6 flex flex-col md:flex-row justify-between items-center gap-4">
+                <div className="border-t border-blue-400/30 mt-10 pt-5 flex justify-center">
                     <p className="text-sm text-blue-200">
                         © {new Date().getFullYear()} ESL22 — Tous droits réservés
                     </p>
-
-                    <div className="flex items-center gap-3">
-                        <span className="text-sm text-blue-200">
-                            Une initiative des
-                        </span>
-                        <img
-                            src={banqueLogo}
-                            alt="Banques Alimentaires des Côtes d'Armor"
-                            className="h-7 w-auto object-contain"
-                        />
-                    </div>
                 </div>
 
             </div>

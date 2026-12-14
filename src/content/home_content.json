@@ -75,7 +75,12 @@
           "name": "DPD",
           "url": "https://www.dpd.com/fr/fr/",
           "alt": "DPD"
-        }
+        },
+        {
+         "name": "Electro Dépôt",
+         "url": "https://www.electrodepot.fr/",
+         "alt": "Electro Dépôt"
+       }
       ]
     }
   }
