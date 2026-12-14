@@ -22,9 +22,6 @@ import { displayNotification } from '@lib/displayNotification.jsx';
 // Importing common components
 import Loading from '@common/Loading';
 
-// Importing assets
-import roundLogo from "@assets/esl22/round_Logo_ESL22_circle_orange.png"
-
 const CONTACT_EMAIL = "ba220.epicerie@banquealimentaire.org";
 
 function Contact() {
@@ -186,15 +183,6 @@ function Contact() {
 											</div>
 										</div>
 									</div>
-								</div>
-
-								{/* Logo decoration - hidden on mobile */}
-								<div className="hidden lg:block mt-12">
-									<img
-										src={roundLogo}
-										alt="Logo"
-										className="w-64 opacity-20 -rotate-12 mx-auto"
-									/>
 								</div>
 							</div>
 
