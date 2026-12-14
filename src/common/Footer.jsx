@@ -22,11 +22,19 @@ const Footer = () => {
                             une initiative de la Banque Alimentaire des Côtes d'Armor.
                         </p>
 
-                        <img
-                            src={banqueLogo}
-                            alt="Banque Alimentaire des Côtes d'Armor"
-                            className="h-10 lg:h-12 w-auto object-contain"
-                        />
+                        <a
+                            href="https://ba22.banquealimentaire.org/"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-block hover:opacity-80 transition-opacity duration-200"
+                            title="Site de la Banque Alimentaire des Côtes d'Armor"
+                        >
+                            <img
+                                src={banqueLogo}
+                                alt="Banque Alimentaire des Côtes d'Armor"
+                                className="h-10 lg:h-12 w-auto object-contain"
+                            />
+                        </a>
                     </div>
 
                     {/* Colonne 1 */}
