@@ -8,6 +8,12 @@
 //                            du colis : poids des produits + poids de l'emballage
 // 2026-08-12    Louvel       Ajout de la constante urgentWeightMin (poids
 //                            minimal d'un colis urgent) dans les paramètres
+// 2026-12-14    Louvel       #121 : produits avec variantes. Le formulaire
+//                            d'ajout demande d'abord « Ce produit existe-t-il
+//                            en plusieurs tailles, couleurs… ? » ; si oui, il
+//                            affiche VariantProductForm. Une variante partage
+//                            l'image de son modèle : supprimer ou modifier une
+//                            variante ne supprime plus cette image du Storage.
 //
 // =============================================================================
 
@@ -23,6 +29,7 @@ import { displayNotification } from '@lib/displayNotification.jsx';
 import FormInput from "@common/FormInput"
 import FunctionButton from "@common/FunctionButton.jsx";
 import Loading from '@common/Loading.jsx';
+import VariantProductForm from './VariantProductForm.jsx';
 
 // Importing assets
 import roundLogo from "@assets/logos/roundLogo.png"
@@ -37,6 +44,8 @@ function ProductTable() {
   const [editingProductId, setEditingProductId] = useState(null);
   const [editedValues, setEditedValues] = useState({});
   const [expanded, setExpanded] = useState(false);
+  // #121 : le produit à ajouter a-t-il des variantes (tailles, couleurs…) ?
+  const [withVariants, setWithVariants] = useState(false);
   const [expandedSettings, setExpandedSettings] = useState(false);
   const [expandedRow, setExpandedRow] = useState(null); // Pour afficher/masquer les détails
   const [oldImageName, setOldImageName] = useState("");
@@ -123,12 +132,16 @@ function ProductTable() {
   const removeProd = async (product) => {
     if (!confirm(`Êtes-vous sûr de vouloir supprimer ${product.name} ?`)) return;
 
-    const { error } = await supabase
-      .storage
-      .from('images')
-      .remove([product.image_name])
-    if (error) {
-      displayNotification("Erreur lors de la suppression de l'image " + product.image_name, error.message, "danger")
+    // Une variante (#121) partage l'image de son modèle avec les autres
+    // variantes : on ne la supprime pas du Storage.
+    if (!product.group_id && product.image_name) {
+      const { error } = await supabase
+        .storage
+        .from('images')
+        .remove([product.image_name])
+      if (error) {
+        displayNotification("Erreur lors de la suppression de l'image " + product.image_name, error.message, "danger")
+      }
     }
 
     const { response, errorDelete } = await supabase
@@ -152,7 +165,9 @@ function ProductTable() {
   }
 
   const handleValidate = async () => {
-    if (oldImageName != "") {
+    // Variante (#121) : l'ancienne image est partagée avec les autres
+    // variantes du modèle, on la laisse dans le Storage.
+    if (oldImageName != "" && !editedValues.group_id) {
       const { error } = await supabase
         .storage
         .from('images')
@@ -466,7 +481,7 @@ function ProductTable() {
               <FunctionButton
                 className="bg-rayonorange w-full md:w-[20vw] text-white px-8 py-3 rounded-lg mb-4 mr-6 hover:opacity-90 transition font-semibold"
                 buttonText={expanded ? '✕ Annuler' : '➕ Ajouter un produit'}
-                fun={expanded ? (() => setExpanded(false)) : (() => setExpanded(true))}
+                fun={expanded ? (() => { setExpanded(false); setWithVariants(false); }) : (() => setExpanded(true))}
               />
               {/* Bouton Paramètres */}
               <FunctionButton
@@ -476,9 +491,55 @@ function ProductTable() {
               />
             </div>
             <div>
-              {/* Formulaire ajout produit */}
+              {/* Ajout d'un produit : simple ou avec variantes (#121) */}
               {expanded && (
-                <form onSubmit={handleSubmit} className="bg-white rounded-lg shadow-md p-6 mb-6">
+                <div className="bg-white rounded-lg shadow-md p-6 pb-2 mb-0 rounded-b-none">
+                  <p className="text-rayonblue font-semibold mb-2">
+                    Ce produit existe-t-il en plusieurs tailles, couleurs… ?
+                  </p>
+                  <div className="flex flex-wrap gap-6">
+                    <label className="flex items-center cursor-pointer">
+                      <input
+                        type="radio"
+                        name="withVariants"
+                        checked={!withVariants}
+                        onChange={() => setWithVariants(false)}
+                        className="mr-2 accent-rayonorange"
+                      />
+                      <span>Non, produit simple</span>
+                    </label>
+                    <label className="flex items-center cursor-pointer">
+                      <input
+                        type="radio"
+                        name="withVariants"
+                        checked={withVariants}
+                        onChange={() => setWithVariants(true)}
+                        className="mr-2 accent-rayonorange"
+                      />
+                      <span>Oui, produit avec variantes (taille, couleur…)</span>
+                    </label>
+                  </div>
+                  <hr className="mt-4" />
+                </div>
+              )}
+
+              {expanded && withVariants && (
+                <div className="bg-white rounded-lg shadow-md p-6 pt-4 mb-6 rounded-t-none">
+                  <VariantProductForm
+                    categoriesList={categoriesList}
+                    settings={settings}
+                    onSaved={() => {
+                      setExpanded(false);
+                      setWithVariants(false);
+                      fetchProducts();
+                    }}
+                  />
+                </div>
+              )}
+
+              {/* Formulaire ajout produit simple */}
+              {expanded && !withVariants && (
+                <form onSubmit={handleSubmit} className="bg-white rounded-lg shadow-md p-6 pt-4 mb-6 rounded-t-none">
                   <p className='text-red-500 text-center text-lg mb-4 font-medium'>
                     Les informations avec une étoile rouge sont obligatoires
                   </p>
@@ -700,6 +761,14 @@ function ProductTable() {
                           <span className="inline-block px-3 py-1 bg-rayonblue text-white text-xs rounded-full mt-1">
                             {p.category}
                           </span>
+                          {p.group_id && (
+                            <span
+                              className="inline-block ml-2 px-3 py-1 bg-blue-100 text-rayonblue text-xs rounded-full mt-1"
+                              title="Variante d'un produit à tailles, couleurs… (#121)"
+                            >
+                              variante
+                            </span>
+                          )}
                         </div>
                       </div>
 
