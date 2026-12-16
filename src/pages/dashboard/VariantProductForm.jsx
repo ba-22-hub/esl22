@@ -12,6 +12,10 @@
 // 2026-12-16    Louvel       #121 : champ « Maximum par commande, toutes
 //                            variantes confondues » (product_group.max_order),
 //                            pré-rempli avec la limite habituelle.
+// 2026-12-16    Louvel       #121 : une seule limite pour un produit à
+//                            variantes : celle du modèle (obligatoire), recopiée
+//                            sur chaque variante ; plus de colonne « Max » par
+//                            variante dans le tableau.
 //
 // =============================================================================
 //
@@ -51,7 +55,6 @@ const NUMBER_FIELDS = [
   { key: "salePrice", label: "Prix esl22 (€)", step: "0.01" },
   { key: "weight", label: "Poids (g)", step: "1" },
   { key: "stock", label: "Stock", step: "1" },
-  { key: "max_order", label: "Max par commande", step: "1" },
 ];
 
 function InfoBubble({ children }) {
@@ -88,7 +91,6 @@ function VariantProductForm({ categoriesList, settings, onSaved }) {
     salePrice: "",
     weight: "",
     stock: "",
-    max_order: settings?.max_order ?? "",
   });
   const [rows, setRows] = useState([]);
   const [generatedFor, setGeneratedFor] = useState(""); // signature des options du tableau
@@ -165,11 +167,14 @@ function VariantProductForm({ categoriesList, settings, onSaved }) {
     const found = [];
     if (!group.name.trim()) found.push("Indiquez le nom du produit.");
     if (!group.category) found.push("Choisissez une catégorie.");
-    if (groupMax !== "" && !(Number.isInteger(Number(groupMax)) && Number(groupMax) >= 1)) {
-      found.push("Le maximum par commande (toutes variantes confondues) doit être un nombre entier, au moins 1.");
+    const maxOk = Number.isInteger(Number(groupMax)) && Number(groupMax) >= 1;
+    if (!maxOk) {
+      found.push("Indiquez le maximum par commande (toutes variantes confondues) : un nombre entier, au moins 1.");
     }
     if (tableIsStale) found.push("Les options ont changé depuis la génération : cliquez de nouveau sur « Générer les variantes ».");
-    found.push(...checkRows(rows, cleaned));
+    // Chaque variante reçoit la limite du modèle : une seule limite à gérer.
+    const rowsToSave = rows.map((r) => ({ ...r, max_order: maxOk ? Number(groupMax) : "" }));
+    found.push(...checkRows(rowsToSave, cleaned).filter((p) => !p.includes("maximum par commande")));
     setProblems(found);
     if (found.length > 0) return;
 
@@ -190,7 +195,7 @@ function VariantProductForm({ categoriesList, settings, onSaved }) {
           description: group.description.trim() || null,
           image_name: imageName,
           options: cleaned,
-          max_order: groupMax === "" ? null : Number(groupMax),
+          max_order: Number(groupMax),
         })
         .select()
         .single();
@@ -200,7 +205,7 @@ function VariantProductForm({ categoriesList, settings, onSaved }) {
         return;
       }
 
-      const productsToInsert = rowsToProducts(created, rows, cleaned, settings?.stockIncertainThreshold);
+      const productsToInsert = rowsToProducts(created, rowsToSave, cleaned, settings?.stockIncertainThreshold);
       const { error: productsError } = await supabase.from("products").insert(productsToInsert);
 
       if (productsError) {
@@ -274,12 +279,13 @@ function VariantProductForm({ categoriesList, settings, onSaved }) {
         </div>
         <div>
           <label className="text-rayonblue">
-            Maximum par commande, toutes variantes confondues
+            Maximum par commande, toutes variantes confondues<span className="text-red"> *</span>
             <InfoBubble>
               Nombre total d'articles de ce produit qu'une personne peut mettre
               dans une commande, toutes tailles et couleurs confondues. Pré-rempli
-              avec la limite habituelle des paramètres. Laisser vide : seule la
-              limite de chaque variante s'applique.
+              avec la limite habituelle des paramètres. C'est la seule limite
+              d'un produit à variantes : modifiable ensuite depuis la fiche de
+              n'importe laquelle de ses variantes.
             </InfoBubble>
           </label>
           <input

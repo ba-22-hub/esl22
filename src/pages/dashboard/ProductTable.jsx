@@ -17,6 +17,10 @@
 // 2026-12-16    Louvel       #121 : la limite par commande du modèle entier
 //                            (toutes variantes confondues) se modifie depuis
 //                            la fiche de n'importe laquelle de ses variantes.
+//                            C'est la seule limite d'un produit à variantes :
+//                            elle est recopiée sur toutes ses variantes, et le
+//                            champ « Quantité maximale dans un panier » est
+//                            masqué pour une variante.
 //
 // =============================================================================
 
@@ -126,7 +130,7 @@ function ProductTable() {
   const handleEdit = (product) => {
     setEditingProductId(product.id);
     setEditedValues(product);
-    setGroupMaxEdit(product.group_id ? String(product.product_group?.max_order ?? "") : null);
+    setGroupMaxEdit(product.group_id ? String(product.product_group?.max_order ?? product.max_order ?? "") : null);
     setExpandedRow(product.id); // Déplier automatiquement les détails
   };
 
@@ -181,24 +185,30 @@ function ProductTable() {
 
     // Limite du modèle entier, modifiée depuis la fiche d'une variante.
     if (editedValues.group_id && groupMaxEdit !== null) {
-      const newMax = groupMaxEdit === "" ? null : Number(groupMaxEdit);
-      if (newMax !== null && !(Number.isInteger(newMax) && newMax >= 1)) {
-        displayNotification("Maximum du modèle invalide", "Un nombre entier, au moins 1, ou vide pour aucune limite globale.", "danger");
+      const newMax = Number(groupMaxEdit);
+      if (groupMaxEdit === "" || !(Number.isInteger(newMax) && newMax >= 1)) {
+        displayNotification("Maximum du modèle invalide", "Indiquez un nombre entier, au moins 1.", "danger");
         return;
       }
+      // Une seule limite : celle du modèle, recopiée sur la variante modifiée…
+      valuesToSave.max_order = newMax;
       if (newMax !== (editedGroup?.max_order ?? null)) {
         const { error: groupError } = await supabase
           .from("product_group")
           .update({ max_order: newMax })
           .eq("id", editedValues.group_id);
-        if (groupError) {
-          displayNotification("Erreur lors de la mise à jour de la limite du modèle", groupError.message, "danger");
+        // … et sur toutes les autres variantes du modèle.
+        const { error: variantsError } = groupError ? { error: null } : await supabase
+          .from("products")
+          .update({ max_order: newMax })
+          .eq("group_id", editedValues.group_id);
+        if (groupError || variantsError) {
+          displayNotification("Erreur lors de la mise à jour de la limite du modèle", (groupError || variantsError).message, "danger");
           return;
         }
-        // Toutes les variantes du modèle affichent la nouvelle limite.
         setProducts((prev) => prev.map((p) =>
           p.group_id === editedValues.group_id
-            ? { ...p, product_group: { ...p.product_group, max_order: newMax } }
+            ? { ...p, max_order: newMax, product_group: { ...p.product_group, max_order: newMax } }
             : p));
         groupAfter = { ...editedGroup, max_order: newMax };
       }
@@ -945,6 +955,7 @@ function ProductTable() {
                             <p className="text-gray-800">{p.productStockIncertainThreshold}</p>
                           )}
                         </div>
+                        {!p.group_id && (
                         <div>
                           <label className="text-xs font-medium text-rayonblue block mb-1">
                             Quantité maximale dans un panier
@@ -961,13 +972,14 @@ function ProductTable() {
                             <p className="text-lg font-semibold text-gray-800">{p.max_order}g</p>
                           )}
                         </div>
+                        )}
 
                         {/* #121 : limite du modèle entier, pour une variante */}
                         {p.group_id && (
                           <div>
                             <label className="text-xs font-medium text-rayonblue block mb-1">
-                              Maximum par commande du modèle
-                              <span className="block text-gray-500 font-normal">toutes variantes confondues</span>
+                              Quantité maximale dans un panier
+                              <span className="block text-gray-500 font-normal">pour tout le modèle, toutes variantes confondues</span>
                             </label>
                             {editingProductId === p.id ? (
                               <input
@@ -975,12 +987,11 @@ function ProductTable() {
                                 onChange={(e) => setGroupMaxEdit(e.target.value)}
                                 type="number"
                                 min="1"
-                                placeholder="aucune"
                                 className="w-full border-2 border-rayonblue rounded px-2 py-1 text-center"
                               />
                             ) : (
                               <p className="text-lg font-semibold text-gray-800">
-                                {p.product_group?.max_order ?? "aucune"}
+                                {p.product_group?.max_order ?? p.max_order}
                               </p>
                             )}
                           </div>
