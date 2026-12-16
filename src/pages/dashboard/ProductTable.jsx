@@ -14,6 +14,9 @@
 //                            affiche VariantProductForm. Une variante partage
 //                            l'image de son modèle : supprimer ou modifier une
 //                            variante ne supprime plus cette image du Storage.
+// 2026-12-16    Louvel       #121 : la limite par commande du modèle entier
+//                            (toutes variantes confondues) se modifie depuis
+//                            la fiche de n'importe laquelle de ses variantes.
 //
 // =============================================================================
 
@@ -46,6 +49,8 @@ function ProductTable() {
   const [expanded, setExpanded] = useState(false);
   // #121 : le produit à ajouter a-t-il des variantes (tailles, couleurs…) ?
   const [withVariants, setWithVariants] = useState(false);
+  // #121 : limite du modèle saisie dans la fiche d'une variante (null = non modifiée)
+  const [groupMaxEdit, setGroupMaxEdit] = useState(null);
   const [expandedSettings, setExpandedSettings] = useState(false);
   const [expandedRow, setExpandedRow] = useState(null); // Pour afficher/masquer les détails
   const [oldImageName, setOldImageName] = useState("");
@@ -87,7 +92,10 @@ function ProductTable() {
   }, [settings]);
 
   const fetchProducts = async () => {
-    const { data, error } = await supabase.from("products").select("*");
+    // #121 : pour une variante, on lit aussi son modèle (nom, limite globale).
+    const { data, error } = await supabase
+      .from("products")
+      .select("*, product_group(id, name, max_order)");
     if (error) {
       displayNotification("Erreur lors du chargment des produits", error.message, "danger")
     }
@@ -118,6 +126,7 @@ function ProductTable() {
   const handleEdit = (product) => {
     setEditingProductId(product.id);
     setEditedValues(product);
+    setGroupMaxEdit(product.group_id ? String(product.product_group?.max_order ?? "") : null);
     setExpandedRow(product.id); // Déplier automatiquement les détails
   };
 
@@ -165,6 +174,35 @@ function ProductTable() {
   }
 
   const handleValidate = async () => {
+    // #121 : product_group est le modèle lu avec la variante, pas une colonne
+    // de products : on ne l'envoie pas dans l'update.
+    const { product_group: editedGroup, ...valuesToSave } = editedValues;
+    let groupAfter = editedGroup;
+
+    // Limite du modèle entier, modifiée depuis la fiche d'une variante.
+    if (editedValues.group_id && groupMaxEdit !== null) {
+      const newMax = groupMaxEdit === "" ? null : Number(groupMaxEdit);
+      if (newMax !== null && !(Number.isInteger(newMax) && newMax >= 1)) {
+        displayNotification("Maximum du modèle invalide", "Un nombre entier, au moins 1, ou vide pour aucune limite globale.", "danger");
+        return;
+      }
+      if (newMax !== (editedGroup?.max_order ?? null)) {
+        const { error: groupError } = await supabase
+          .from("product_group")
+          .update({ max_order: newMax })
+          .eq("id", editedValues.group_id);
+        if (groupError) {
+          displayNotification("Erreur lors de la mise à jour de la limite du modèle", groupError.message, "danger");
+          return;
+        }
+        // Toutes les variantes du modèle affichent la nouvelle limite.
+        setProducts((prev) => prev.map((p) =>
+          p.group_id === editedValues.group_id
+            ? { ...p, product_group: { ...p.product_group, max_order: newMax } }
+            : p));
+        groupAfter = { ...editedGroup, max_order: newMax };
+      }
+    }
     // Variante (#121) : l'ancienne image est partagée avec les autres
     // variantes du modèle, on la laisse dans le Storage.
     if (oldImageName != "" && !editedValues.group_id) {
@@ -188,13 +226,15 @@ function ProductTable() {
 
     const { error } = await supabase
       .from("products")
-      .update(editedValues)
+      .update(valuesToSave)
       .eq("id", editingProductId);
     if (error) {
       displayNotification("Erreur lors de la mise à jour du produit", error.message, "danger")
     } else {
       setProducts((prev) =>
-        prev.map((p) => (p.id === editingProductId ? editedValues : p))
+        prev.map((p) => (p.id === editingProductId
+          ? { ...valuesToSave, product_group: groupAfter }
+          : p))
       );
       setEditingProductId(null);
     }
@@ -921,6 +961,30 @@ function ProductTable() {
                             <p className="text-lg font-semibold text-gray-800">{p.max_order}g</p>
                           )}
                         </div>
+
+                        {/* #121 : limite du modèle entier, pour une variante */}
+                        {p.group_id && (
+                          <div>
+                            <label className="text-xs font-medium text-rayonblue block mb-1">
+                              Maximum par commande du modèle
+                              <span className="block text-gray-500 font-normal">toutes variantes confondues</span>
+                            </label>
+                            {editingProductId === p.id ? (
+                              <input
+                                value={groupMaxEdit ?? ""}
+                                onChange={(e) => setGroupMaxEdit(e.target.value)}
+                                type="number"
+                                min="1"
+                                placeholder="aucune"
+                                className="w-full border-2 border-rayonblue rounded px-2 py-1 text-center"
+                              />
+                            ) : (
+                              <p className="text-lg font-semibold text-gray-800">
+                                {p.product_group?.max_order ?? "aucune"}
+                              </p>
+                            )}
+                          </div>
+                        )}
 
                         {editingProductId === p.id && (
                           <div>
