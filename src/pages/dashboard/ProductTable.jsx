@@ -24,6 +24,8 @@
 // 2026-12-16    Louvel       #121 : bouton « Gérer les variantes » : tableau de
 //                            toutes les variantes du modèle (prix, poids,
 //                            stock), enregistré d'un clic (VariantStockTable).
+//                            Une variante ouverte en « Modifier » reprend les
+//                            valeurs enregistrées par ce tableau.
 //
 // =============================================================================
 
@@ -541,6 +543,19 @@ function ProductTable() {
                   onSaved={(updated) => {
                     const byId = Object.fromEntries(updated.map((u) => [u.id, u]));
                     setProducts((prev) => prev.map((x) => (byId[x.id] ? { ...x, ...byId[x.id] } : x)));
+                    // Une variante en cours de « Modifier » reprend les valeurs
+                    // enregistrées par le tableau ; sinon « Valider » réécrirait
+                    // l'ancien stock par-dessus.
+                    const fresh = byId[editingProductId];
+                    if (fresh) {
+                      setEditedValues((prev) => ({
+                        ...prev,
+                        price: fresh.price,
+                        salePrice: fresh.salePrice,
+                        weight: fresh.weight,
+                        stock: fresh.stock,
+                      }));
+                    }
                   }}
                 />
               )}
