@@ -21,6 +21,9 @@
 //                            elle est recopiée sur toutes ses variantes, et le
 //                            champ « Quantité maximale dans un panier » est
 //                            masqué pour une variante.
+// 2026-12-16    Louvel       #121 : bouton « Gérer les variantes » : tableau de
+//                            toutes les variantes du modèle (prix, poids,
+//                            stock), enregistré d'un clic (VariantStockTable).
 //
 // =============================================================================
 
@@ -37,6 +40,7 @@ import FormInput from "@common/FormInput"
 import FunctionButton from "@common/FunctionButton.jsx";
 import Loading from '@common/Loading.jsx';
 import VariantProductForm from './VariantProductForm.jsx';
+import VariantStockTable from './VariantStockTable.jsx';
 
 // Importing assets
 import roundLogo from "@assets/logos/roundLogo.png"
@@ -55,6 +59,8 @@ function ProductTable() {
   const [withVariants, setWithVariants] = useState(false);
   // #121 : limite du modèle saisie dans la fiche d'une variante (null = non modifiée)
   const [groupMaxEdit, setGroupMaxEdit] = useState(null);
+  // #121 : modèle dont on affiche le tableau des variantes (null = fermé)
+  const [variantsGroupId, setVariantsGroupId] = useState(null);
   const [expandedSettings, setExpandedSettings] = useState(false);
   const [expandedRow, setExpandedRow] = useState(null); // Pour afficher/masquer les détails
   const [oldImageName, setOldImageName] = useState("");
@@ -99,7 +105,7 @@ function ProductTable() {
     // #121 : pour une variante, on lit aussi son modèle (nom, limite globale).
     const { data, error } = await supabase
       .from("products")
-      .select("*, product_group(id, name, max_order)");
+      .select("*, product_group(id, name, max_order, options)");
     if (error) {
       displayNotification("Erreur lors du chargment des produits", error.message, "danger")
     }
@@ -527,6 +533,18 @@ function ProductTable() {
           <div className="max-w-7xl mx-auto">
             <h1 className="text-3xl font-bold mb-6 text-rayonblue">Gestion des Produits</h1>
             <div className="flex">
+              {/* Tableau des variantes d'un modèle (#121) */}
+              {variantsGroupId && (
+                <VariantStockTable
+                  variants={products.filter((x) => x.group_id === variantsGroupId)}
+                  onClose={() => setVariantsGroupId(null)}
+                  onSaved={(updated) => {
+                    const byId = Object.fromEntries(updated.map((u) => [u.id, u]));
+                    setProducts((prev) => prev.map((x) => (byId[x.id] ? { ...x, ...byId[x.id] } : x)));
+                  }}
+                />
+              )}
+
               {/* Bouton Ajouter un produit */}
               <FunctionButton
                 className="bg-rayonorange w-full md:w-[20vw] text-white px-8 py-3 rounded-lg mb-4 mr-6 hover:opacity-90 transition font-semibold"
@@ -818,6 +836,16 @@ function ProductTable() {
                             >
                               variante
                             </span>
+                          )}
+                          {p.group_id && (
+                            <button
+                              type="button"
+                              onClick={(e) => { e.stopPropagation(); setVariantsGroupId(p.group_id); }}
+                              className="ml-2 mt-1 px-3 py-1 text-xs rounded-full border border-rayonblue text-rayonblue hover:bg-blue-50"
+                              title="Voir et modifier prix, poids et stock de toutes les variantes de ce produit"
+                            >
+                              Gérer les variantes
+                            </button>
                           )}
                         </div>
                       </div>
