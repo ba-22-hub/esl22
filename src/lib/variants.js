@@ -7,6 +7,9 @@
 // 2026-12-14    Louvel       #121 : variantes de produits (taille, couleur…).
 //                            Fonctions pures, sans accès à la base, utilisées
 //                            par le formulaire d'ajout d'un produit à variantes.
+// 2026-12-16    Louvel       #121 : limite par commande du modèle entier
+//                            (product_group.max_order), toutes variantes
+//                            confondues : groupQuantityInCart, groupLimitMessage.
 //
 // =============================================================================
 //
@@ -240,6 +243,7 @@ export function groupProducts(products, groupsById = {}) {
       minPrice: Math.min(...priced.map((v) => Number(v.price))),
       totalStock: item.variants.reduce((n, v) => n + (Number(v.stock) || 0), 0),
       productStockIncertainThreshold: first.productStockIncertainThreshold,
+      maxOrder: g?.max_order ?? null,
     });
   });
   return items;
@@ -266,4 +270,30 @@ export function isValueAvailable(group, selection, optionName, value) {
       Number(v.stock) > 0 &&
       Object.entries(wanted).every(([opt, val]) => !val || v.variant?.[opt] === val)
   );
+}
+
+// ─── Limite par commande du modèle entier (16/12) ───────────────────────────
+
+/**
+ * Nombre d'articles d'un modèle déjà dans le panier, toutes variantes
+ * confondues.
+ * @param {Object<string, number>} cartContent cart.content = { [product_id]: quantité }
+ * @param {Object[]} products Produits connus (au moins les variantes du modèle).
+ * @param {string} groupId
+ */
+export function groupQuantityInCart(cartContent, products, groupId) {
+  if (!groupId || !cartContent) return 0;
+  return products
+    .filter((p) => p.group_id === groupId)
+    .reduce((n, p) => n + (Number(cartContent[String(p.id)]) || 0), 0);
+}
+
+/**
+ * Message affiché quand la limite du modèle est atteinte.
+ */
+export function groupLimitMessage(groupName, maxOrder) {
+  return {
+    title: `Quantité de ${groupName} maximale atteinte`,
+    text: `Vous ne pouvez pas commander plus de ${maxOrder} article${maxOrder > 1 ? "s" : ""} « ${groupName} » par commande, toutes tailles et couleurs confondues.`,
+  };
 }

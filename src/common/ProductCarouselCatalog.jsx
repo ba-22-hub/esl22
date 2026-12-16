@@ -10,6 +10,9 @@
 //                            choix par option (taille, couleur, flux…), les
 //                            valeurs épuisées sont barrées, et c'est la
 //                            variante choisie qui va au panier (inchangé).
+// 2026-12-16    Louvel       #121 : limite par commande du modèle entier
+//                            (product_group.max_order), toutes variantes
+//                            confondues, en plus de celle de chaque variante.
 //
 // =============================================================================
 import "slick-carousel/slick/slick.css";
@@ -22,7 +25,7 @@ import { useAuthor } from "../context/AuthorContext";
 
 import roundLogo from "../assets/esl22/logo_couleur_epi.png";
 import { displayNotification } from "../lib/displayNotification.jsx";
-import { groupProducts, findVariant, isValueAvailable, variantLabel } from "../lib/variants.js";
+import { groupProducts, findVariant, isValueAvailable, variantLabel, groupQuantityInCart, groupLimitMessage } from "../lib/variants.js";
 
 // « 3 tailles · 2 couleurs · 3 flux »
 function optionsSummary(options) {
@@ -101,7 +104,7 @@ function ProductCarousel({ data }) {
     const fetchGroups = async () => {
       const { data: groups, error } = await supabase
         .from("product_group")
-        .select("id, name, description, category, image_name, options")
+        .select("id, name, description, category, image_name, options, max_order")
         .in("id", groupIds.split(","));
       // En cas d'échec, groupProducts déduit noms et options des variantes.
       if (error || !groups) return;
@@ -156,6 +159,16 @@ function ProductCarousel({ data }) {
     const productInCart = cart?.content?.[productId] || 0;
 
     const AddToCart = () => {
+      // Produit à variantes (#121) : limite du modèle, toutes variantes confondues.
+      if (product.group_id) {
+        const group = groupsById[product.group_id];
+        if (group?.max_order &&
+            groupQuantityInCart(cart?.content, data || [], product.group_id) >= group.max_order) {
+          const msg = groupLimitMessage(group.name, group.max_order);
+          displayNotification(msg.title, msg.text, "danger");
+          return;
+        }
+      }
 
       if (product.stock >= productInCart + 1) {
         if (productInCart < product.max_order) {
@@ -395,6 +408,12 @@ function ProductCarousel({ data }) {
                     <div className="mb-4 p-3 bg-blue-50 rounded-lg text-sm text-gray-700">
                       {selectedGroup.description}
                     </div>
+                  )}
+
+                  {selectedGroup.maxOrder && (
+                    <p className="mb-4 text-sm text-gray-600">
+                      {selectedGroup.maxOrder} au maximum par commande, toutes tailles et couleurs confondues.
+                    </p>
                   )}
 
                   {selectedGroup.options.map((option) => (

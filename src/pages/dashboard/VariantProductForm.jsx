@@ -9,6 +9,9 @@
 //                            ProductTable quand l'admin répond « Oui » à la
 //                            question « Ce produit existe-t-il en plusieurs
 //                            tailles, couleurs… ? ».
+// 2026-12-16    Louvel       #121 : champ « Maximum par commande, toutes
+//                            variantes confondues » (product_group.max_order),
+//                            pré-rempli avec la limite habituelle.
 //
 // =============================================================================
 //
@@ -74,6 +77,9 @@ function InfoBubble({ children }) {
 function VariantProductForm({ categoriesList, settings, onSaved }) {
   const [group, setGroup] = useState({ name: "", category: "", description: "" });
   const [image, setImage] = useState(null);
+  // Limite du modèle entier par commande (décision du 16/12) : la limite
+  // habituelle, appliquée à toutes les variantes confondues.
+  const [groupMax, setGroupMax] = useState(settings?.max_order ?? "");
   const inputFile = useRef(null);
 
   const [options, setOptions] = useState([]); // [{ name, values: [], draft: "" }]
@@ -159,6 +165,9 @@ function VariantProductForm({ categoriesList, settings, onSaved }) {
     const found = [];
     if (!group.name.trim()) found.push("Indiquez le nom du produit.");
     if (!group.category) found.push("Choisissez une catégorie.");
+    if (groupMax !== "" && !(Number.isInteger(Number(groupMax)) && Number(groupMax) >= 1)) {
+      found.push("Le maximum par commande (toutes variantes confondues) doit être un nombre entier, au moins 1.");
+    }
     if (tableIsStale) found.push("Les options ont changé depuis la génération : cliquez de nouveau sur « Générer les variantes ».");
     found.push(...checkRows(rows, cleaned));
     setProblems(found);
@@ -181,6 +190,7 @@ function VariantProductForm({ categoriesList, settings, onSaved }) {
           description: group.description.trim() || null,
           image_name: imageName,
           options: cleaned,
+          max_order: groupMax === "" ? null : Number(groupMax),
         })
         .select()
         .single();
@@ -260,6 +270,25 @@ function VariantProductForm({ categoriesList, settings, onSaved }) {
             rows={3}
             value={group.description}
             onChange={(e) => setGroup({ ...group, description: e.target.value })}
+          />
+        </div>
+        <div>
+          <label className="text-rayonblue">
+            Maximum par commande, toutes variantes confondues
+            <InfoBubble>
+              Nombre total d'articles de ce produit qu'une personne peut mettre
+              dans une commande, toutes tailles et couleurs confondues. Pré-rempli
+              avec la limite habituelle des paramètres. Laisser vide : seule la
+              limite de chaque variante s'applique.
+            </InfoBubble>
+          </label>
+          <input
+            type="number"
+            min="1"
+            step="1"
+            className={inputClass}
+            value={groupMax}
+            onChange={(e) => setGroupMax(e.target.value)}
           />
         </div>
         <div>
