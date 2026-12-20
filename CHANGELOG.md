@@ -1,3 +1,12 @@
+## V24 - 2026-12-20 et test-4.8.1
+- Produits avec variantes (#121) : un produit peut exister en plusieurs tailles, couleurs, flux… Dans l'admin, « Ajouter un produit » demande s'il a des variantes ; « Générer les variantes » crée toutes les combinaisons, chacune avec son prix, son poids et son stock. Bouton « Gérer les variantes » pour modifier prix et stocks de toutes les variantes sur un écran.
+- Catalogue : une seule carte par produit à variantes (« à partir de X € »), choix taille / couleur / flux dans la fiche, combinaisons épuisées barrées.
+- Limite par commande pour tout le modèle, toutes variantes confondues (ex. 3 culottes au plus) ; poids minimum du panier inchangé.
+- Panier, paiement, facture, étiquette DPD et mails inchangés : chaque variante est un produit ordinaire.
+- Migrations : table product_group, colonnes products.group_id / products.variant, product_group.max_order
+- Nouvelle identité ESL22 (logos, favicons, pied de page) et partenaire Electro Dépôt sur la page d'accueil
+
+
 ## V23 - 2026-12-12
 - Commandes : bouton « ↩ Nouvelle étiquette » pour renvoyer un colis endommagé, perdu ou retourné (#119). La commande repasse de « expédiée » à « payée », l'expédition annulée est archivée (n° colis, étiquette, poids, relais) et la nouvelle étiquette est enregistrée sous label-{id}-R{n}.pdf ; le stock n'est pas modifié. Migration : colonne cart.shippingHistory
 - Facture : produits regroupés par rayon (légumes, fruits, féculents, conserves, hygiène, autre), avec le nombre d'articles et le poids de chaque rayon (#120). S'applique aux nouvelles factures.

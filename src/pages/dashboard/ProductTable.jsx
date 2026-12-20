@@ -8,6 +8,24 @@
 //                            du colis : poids des produits + poids de l'emballage
 // 2026-08-12    Louvel       Ajout de la constante urgentWeightMin (poids
 //                            minimal d'un colis urgent) dans les paramètres
+// 2026-12-14    Louvel       #121 : produits avec variantes. Le formulaire
+//                            d'ajout demande d'abord « Ce produit existe-t-il
+//                            en plusieurs tailles, couleurs… ? » ; si oui, il
+//                            affiche VariantProductForm. Une variante partage
+//                            l'image de son modèle : supprimer ou modifier une
+//                            variante ne supprime plus cette image du Storage.
+// 2026-12-16    Louvel       #121 : la limite par commande du modèle entier
+//                            (toutes variantes confondues) se modifie depuis
+//                            la fiche de n'importe laquelle de ses variantes.
+//                            C'est la seule limite d'un produit à variantes :
+//                            elle est recopiée sur toutes ses variantes, et le
+//                            champ « Quantité maximale dans un panier » est
+//                            masqué pour une variante.
+// 2026-12-16    Louvel       #121 : bouton « Gérer les variantes » : tableau de
+//                            toutes les variantes du modèle (prix, poids,
+//                            stock), enregistré d'un clic (VariantStockTable).
+//                            Une variante ouverte en « Modifier » reprend les
+//                            valeurs enregistrées par ce tableau.
 //
 // =============================================================================
 
@@ -23,6 +41,8 @@ import { displayNotification } from '@lib/displayNotification.jsx';
 import FormInput from "@common/FormInput"
 import FunctionButton from "@common/FunctionButton.jsx";
 import Loading from '@common/Loading.jsx';
+import VariantProductForm from './VariantProductForm.jsx';
+import VariantStockTable from './VariantStockTable.jsx';
 
 // Importing assets
 import roundLogo from "@assets/logos/roundLogo.png"
@@ -37,6 +57,12 @@ function ProductTable() {
   const [editingProductId, setEditingProductId] = useState(null);
   const [editedValues, setEditedValues] = useState({});
   const [expanded, setExpanded] = useState(false);
+  // #121 : le produit à ajouter a-t-il des variantes (tailles, couleurs…) ?
+  const [withVariants, setWithVariants] = useState(false);
+  // #121 : limite du modèle saisie dans la fiche d'une variante (null = non modifiée)
+  const [groupMaxEdit, setGroupMaxEdit] = useState(null);
+  // #121 : modèle dont on affiche le tableau des variantes (null = fermé)
+  const [variantsGroupId, setVariantsGroupId] = useState(null);
   const [expandedSettings, setExpandedSettings] = useState(false);
   const [expandedRow, setExpandedRow] = useState(null); // Pour afficher/masquer les détails
   const [oldImageName, setOldImageName] = useState("");
@@ -78,7 +104,10 @@ function ProductTable() {
   }, [settings]);
 
   const fetchProducts = async () => {
-    const { data, error } = await supabase.from("products").select("*");
+    // #121 : pour une variante, on lit aussi son modèle (nom, limite globale).
+    const { data, error } = await supabase
+      .from("products")
+      .select("*, product_group(id, name, max_order, options)");
     if (error) {
       displayNotification("Erreur lors du chargment des produits", error.message, "danger")
     }
@@ -109,6 +138,7 @@ function ProductTable() {
   const handleEdit = (product) => {
     setEditingProductId(product.id);
     setEditedValues(product);
+    setGroupMaxEdit(product.group_id ? String(product.product_group?.max_order ?? product.max_order ?? "") : null);
     setExpandedRow(product.id); // Déplier automatiquement les détails
   };
 
@@ -123,12 +153,16 @@ function ProductTable() {
   const removeProd = async (product) => {
     if (!confirm(`Êtes-vous sûr de vouloir supprimer ${product.name} ?`)) return;
 
-    const { error } = await supabase
-      .storage
-      .from('images')
-      .remove([product.image_name])
-    if (error) {
-      displayNotification("Erreur lors de la suppression de l'image " + product.image_name, error.message, "danger")
+    // Une variante (#121) partage l'image de son modèle avec les autres
+    // variantes : on ne la supprime pas du Storage.
+    if (!product.group_id && product.image_name) {
+      const { error } = await supabase
+        .storage
+        .from('images')
+        .remove([product.image_name])
+      if (error) {
+        displayNotification("Erreur lors de la suppression de l'image " + product.image_name, error.message, "danger")
+      }
     }
 
     const { response, errorDelete } = await supabase
@@ -152,7 +186,44 @@ function ProductTable() {
   }
 
   const handleValidate = async () => {
-    if (oldImageName != "") {
+    // #121 : product_group est le modèle lu avec la variante, pas une colonne
+    // de products : on ne l'envoie pas dans l'update.
+    const { product_group: editedGroup, ...valuesToSave } = editedValues;
+    let groupAfter = editedGroup;
+
+    // Limite du modèle entier, modifiée depuis la fiche d'une variante.
+    if (editedValues.group_id && groupMaxEdit !== null) {
+      const newMax = Number(groupMaxEdit);
+      if (groupMaxEdit === "" || !(Number.isInteger(newMax) && newMax >= 1)) {
+        displayNotification("Maximum du modèle invalide", "Indiquez un nombre entier, au moins 1.", "danger");
+        return;
+      }
+      // Une seule limite : celle du modèle, recopiée sur la variante modifiée…
+      valuesToSave.max_order = newMax;
+      if (newMax !== (editedGroup?.max_order ?? null)) {
+        const { error: groupError } = await supabase
+          .from("product_group")
+          .update({ max_order: newMax })
+          .eq("id", editedValues.group_id);
+        // … et sur toutes les autres variantes du modèle.
+        const { error: variantsError } = groupError ? { error: null } : await supabase
+          .from("products")
+          .update({ max_order: newMax })
+          .eq("group_id", editedValues.group_id);
+        if (groupError || variantsError) {
+          displayNotification("Erreur lors de la mise à jour de la limite du modèle", (groupError || variantsError).message, "danger");
+          return;
+        }
+        setProducts((prev) => prev.map((p) =>
+          p.group_id === editedValues.group_id
+            ? { ...p, max_order: newMax, product_group: { ...p.product_group, max_order: newMax } }
+            : p));
+        groupAfter = { ...editedGroup, max_order: newMax };
+      }
+    }
+    // Variante (#121) : l'ancienne image est partagée avec les autres
+    // variantes du modèle, on la laisse dans le Storage.
+    if (oldImageName != "" && !editedValues.group_id) {
       const { error } = await supabase
         .storage
         .from('images')
@@ -173,13 +244,15 @@ function ProductTable() {
 
     const { error } = await supabase
       .from("products")
-      .update(editedValues)
+      .update(valuesToSave)
       .eq("id", editingProductId);
     if (error) {
       displayNotification("Erreur lors de la mise à jour du produit", error.message, "danger")
     } else {
       setProducts((prev) =>
-        prev.map((p) => (p.id === editingProductId ? editedValues : p))
+        prev.map((p) => (p.id === editingProductId
+          ? { ...valuesToSave, product_group: groupAfter }
+          : p))
       );
       setEditingProductId(null);
     }
@@ -462,11 +535,36 @@ function ProductTable() {
           <div className="max-w-7xl mx-auto">
             <h1 className="text-3xl font-bold mb-6 text-rayonblue">Gestion des Produits</h1>
             <div className="flex">
+              {/* Tableau des variantes d'un modèle (#121) */}
+              {variantsGroupId && (
+                <VariantStockTable
+                  variants={products.filter((x) => x.group_id === variantsGroupId)}
+                  onClose={() => setVariantsGroupId(null)}
+                  onSaved={(updated) => {
+                    const byId = Object.fromEntries(updated.map((u) => [u.id, u]));
+                    setProducts((prev) => prev.map((x) => (byId[x.id] ? { ...x, ...byId[x.id] } : x)));
+                    // Une variante en cours de « Modifier » reprend les valeurs
+                    // enregistrées par le tableau ; sinon « Valider » réécrirait
+                    // l'ancien stock par-dessus.
+                    const fresh = byId[editingProductId];
+                    if (fresh) {
+                      setEditedValues((prev) => ({
+                        ...prev,
+                        price: fresh.price,
+                        salePrice: fresh.salePrice,
+                        weight: fresh.weight,
+                        stock: fresh.stock,
+                      }));
+                    }
+                  }}
+                />
+              )}
+
               {/* Bouton Ajouter un produit */}
               <FunctionButton
                 className="bg-rayonorange w-full md:w-[20vw] text-white px-8 py-3 rounded-lg mb-4 mr-6 hover:opacity-90 transition font-semibold"
                 buttonText={expanded ? '✕ Annuler' : '➕ Ajouter un produit'}
-                fun={expanded ? (() => setExpanded(false)) : (() => setExpanded(true))}
+                fun={expanded ? (() => { setExpanded(false); setWithVariants(false); }) : (() => setExpanded(true))}
               />
               {/* Bouton Paramètres */}
               <FunctionButton
@@ -476,9 +574,55 @@ function ProductTable() {
               />
             </div>
             <div>
-              {/* Formulaire ajout produit */}
+              {/* Ajout d'un produit : simple ou avec variantes (#121) */}
               {expanded && (
-                <form onSubmit={handleSubmit} className="bg-white rounded-lg shadow-md p-6 mb-6">
+                <div className="bg-white rounded-lg shadow-md p-6 pb-2 mb-0 rounded-b-none">
+                  <p className="text-rayonblue font-semibold mb-2">
+                    Ce produit existe-t-il en plusieurs tailles, couleurs… ?
+                  </p>
+                  <div className="flex flex-wrap gap-6">
+                    <label className="flex items-center cursor-pointer">
+                      <input
+                        type="radio"
+                        name="withVariants"
+                        checked={!withVariants}
+                        onChange={() => setWithVariants(false)}
+                        className="mr-2 accent-rayonorange"
+                      />
+                      <span>Non, produit simple</span>
+                    </label>
+                    <label className="flex items-center cursor-pointer">
+                      <input
+                        type="radio"
+                        name="withVariants"
+                        checked={withVariants}
+                        onChange={() => setWithVariants(true)}
+                        className="mr-2 accent-rayonorange"
+                      />
+                      <span>Oui, produit avec variantes (taille, couleur…)</span>
+                    </label>
+                  </div>
+                  <hr className="mt-4" />
+                </div>
+              )}
+
+              {expanded && withVariants && (
+                <div className="bg-white rounded-lg shadow-md p-6 pt-4 mb-6 rounded-t-none">
+                  <VariantProductForm
+                    categoriesList={categoriesList}
+                    settings={settings}
+                    onSaved={() => {
+                      setExpanded(false);
+                      setWithVariants(false);
+                      fetchProducts();
+                    }}
+                  />
+                </div>
+              )}
+
+              {/* Formulaire ajout produit simple */}
+              {expanded && !withVariants && (
+                <form onSubmit={handleSubmit} className="bg-white rounded-lg shadow-md p-6 pt-4 mb-6 rounded-t-none">
                   <p className='text-red-500 text-center text-lg mb-4 font-medium'>
                     Les informations avec une étoile rouge sont obligatoires
                   </p>
@@ -700,6 +844,24 @@ function ProductTable() {
                           <span className="inline-block px-3 py-1 bg-rayonblue text-white text-xs rounded-full mt-1">
                             {p.category}
                           </span>
+                          {p.group_id && (
+                            <span
+                              className="inline-block ml-2 px-3 py-1 bg-blue-100 text-rayonblue text-xs rounded-full mt-1"
+                              title="Variante d'un produit à tailles, couleurs… (#121)"
+                            >
+                              variante
+                            </span>
+                          )}
+                          {p.group_id && (
+                            <button
+                              type="button"
+                              onClick={(e) => { e.stopPropagation(); setVariantsGroupId(p.group_id); }}
+                              className="ml-2 mt-1 px-3 py-1 text-xs rounded-full border border-rayonblue text-rayonblue hover:bg-blue-50"
+                              title="Voir et modifier prix, poids et stock de toutes les variantes de ce produit"
+                            >
+                              Gérer les variantes
+                            </button>
+                          )}
                         </div>
                       </div>
 
@@ -836,6 +998,7 @@ function ProductTable() {
                             <p className="text-gray-800">{p.productStockIncertainThreshold}</p>
                           )}
                         </div>
+                        {!p.group_id && (
                         <div>
                           <label className="text-xs font-medium text-rayonblue block mb-1">
                             Quantité maximale dans un panier
@@ -852,6 +1015,30 @@ function ProductTable() {
                             <p className="text-lg font-semibold text-gray-800">{p.max_order}g</p>
                           )}
                         </div>
+                        )}
+
+                        {/* #121 : limite du modèle entier, pour une variante */}
+                        {p.group_id && (
+                          <div>
+                            <label className="text-xs font-medium text-rayonblue block mb-1">
+                              Quantité maximale dans un panier
+                              <span className="block text-gray-500 font-normal">pour tout le modèle, toutes variantes confondues</span>
+                            </label>
+                            {editingProductId === p.id ? (
+                              <input
+                                value={groupMaxEdit ?? ""}
+                                onChange={(e) => setGroupMaxEdit(e.target.value)}
+                                type="number"
+                                min="1"
+                                className="w-full border-2 border-rayonblue rounded px-2 py-1 text-center"
+                              />
+                            ) : (
+                              <p className="text-lg font-semibold text-gray-800">
+                                {p.product_group?.max_order ?? p.max_order}
+                              </p>
+                            )}
+                          </div>
+                        )}
 
                         {editingProductId === p.id && (
                           <div>

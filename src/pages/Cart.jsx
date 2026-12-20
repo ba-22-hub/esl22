@@ -17,6 +17,8 @@
 // 2026-10-28    Louvel       mobile : erreurs de poids affichées près du
 //                            bouton, poids en kg, avertissement de reliquat
 //                            de quota inutilisable, prix minimum à 0,50 €
+// 2026-12-16    Louvel       #121 : produits à variantes, limite par commande
+//                            du modèle entier (product_group.max_order)
 // =============================================================================
 // Importing dependencies
 import { useState, useEffect, useRef, useMemo, useCallback, memo } from 'react';
@@ -26,6 +28,7 @@ import { useCart } from "@context/CartContext.jsx";
 import { supabase } from "@lib/supabaseClient";
 import { displayNotification } from '@lib/displayNotification.jsx';
 import { formatKg } from "@lib/format";
+import { groupQuantityInCart, groupLimitMessage } from "@lib/variants.js";
 
 // Importing common components
 import Loading from "@common/Loading.jsx";
@@ -347,9 +350,10 @@ function Cart() {
 
         const fetchDataProductsInCart = async () => {
             setLoading(true);
+            // #121 : pour une variante, on lit aussi la limite de son modèle.
             const { data, error } = await supabase
                 .from('products')
-                .select('*')
+                .select('*, product_group(name, max_order)')
                 .in("id", cartKeys);
 
             if (error) {
@@ -372,6 +376,14 @@ function Cart() {
     const handleAddToCart = useCallback((product) => {
         const productId = product.id.toString();
         const productInCart = cart?.content?.[productId];
+        // Produit à variantes (#121) : limite du modèle, toutes variantes confondues.
+        const group = product.product_group;
+        if (product.group_id && group?.max_order &&
+            groupQuantityInCart(cart?.content, productsInCart, product.group_id) >= group.max_order) {
+            const msg = groupLimitMessage(group.name, group.max_order);
+            displayNotification(msg.title, msg.text, "danger");
+            return;
+        }
         if (product.stock > productInCart) {
             if (productInCart < product.max_order) {
                 setCart(prev => ({
@@ -395,7 +407,7 @@ function Cart() {
                 "danger"
             );
         }
-    }, [setCart, cart]);
+    }, [setCart, cart, productsInCart]);
 
     const handleRemoveFromCart = useCallback((productId) => {
         setCart(prevData => {
