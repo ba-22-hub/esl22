@@ -1,4 +1,4 @@
-## V24 - 2026-12-20 et test-4.8.1
+## V25 - 2026-12-20 et test-4.8.1
 - Produits avec variantes (#121) : un produit peut exister en plusieurs tailles, couleurs, flux… Dans l'admin, « Ajouter un produit » demande s'il a des variantes ; « Générer les variantes » crée toutes les combinaisons, chacune avec son prix, son poids et son stock. Bouton « Gérer les variantes » pour modifier prix et stocks de toutes les variantes sur un écran.
 - Catalogue : une seule carte par produit à variantes (« à partir de X € »), choix taille / couleur / flux dans la fiche, combinaisons épuisées barrées.
 - Limite par commande pour tout le modèle, toutes variantes confondues (ex. 3 culottes au plus) ; poids minimum du panier inchangé.
