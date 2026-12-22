@@ -34,6 +34,8 @@ import Account from "@pages/Account.jsx";
 import PaymentSuccess from "@pages/PaymentSuccess.jsx";
 import ResetPassword from "./pages/ResetPassword";
 import ChosePickUpPoint from "@pages/ChosePickUpPoint.jsx";
+import ChoixTournee from "@pages/ChoixTournee.jsx";
+import { IS_TOURNEE } from "@lib/deliveryMode.js";
 import Faq from "./pages/Faq";
 import Confidentiality from "@pages/Confidentiality";
 import LegalMentions from "./pages/LegalMentions";
@@ -84,7 +86,7 @@ function App() {
         <Route path="/account" element={<Account />} />
         <Route path="/reset-password" element={<ResetPassword />} />
         <Route path="/payment-success" element={<PaymentSuccess />} />
-        <Route path="/chose-pickup-point" element={<ChosePickUpPoint />} />
+        <Route path="/chose-pickup-point" element={IS_TOURNEE ? <ChoixTournee /> : <ChosePickUpPoint />} />
         <Route path="/Faq" element={<Faq />} />
         <Route path="/confidentiality" element={<Confidentiality />} />
         <Route path="/legal-mentions" element={<LegalMentions />} />

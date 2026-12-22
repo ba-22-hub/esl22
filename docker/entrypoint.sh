@@ -22,7 +22,15 @@ if [ -z "$VITE_SUPABASE_ANON_KEY" ]; then
     exit 1
 fi
 
-if [ -z "$VITE_STRIPE_PUBLIC_KEY" ]; then
+# Mode de livraison : dpd (esl22, par défaut) ou tournee (lerayon56)
+VITE_DELIVERY_MODE="${VITE_DELIVERY_MODE:-dpd}"
+if [ "$VITE_DELIVERY_MODE" != "dpd" ] && [ "$VITE_DELIVERY_MODE" != "tournee" ]; then
+    echo "❌ Erreur: VITE_DELIVERY_MODE doit valoir dpd ou tournee (reçu : $VITE_DELIVERY_MODE)."
+    exit 1
+fi
+
+# Stripe ne sert qu'au paiement en ligne : pas de clé à fournir en mode tournee
+if [ "$VITE_DELIVERY_MODE" = "dpd" ] && [ -z "$VITE_STRIPE_PUBLIC_KEY" ]; then
     echo "❌ Erreur: VITE_STRIPE_PUBLIC_KEY est requis."
     exit 1
 fi
@@ -36,7 +44,8 @@ cat > /usr/share/nginx/html/runtime-config.js << EOF
 window.RUNTIME_CONFIG = {
   VITE_SUPABASE_URL: '$VITE_SUPABASE_URL',
   VITE_SUPABASE_ANON_KEY: '$VITE_SUPABASE_ANON_KEY',
-  VITE_STRIPE_PUBLIC_KEY: '$VITE_STRIPE_PUBLIC_KEY'
+  VITE_STRIPE_PUBLIC_KEY: '$VITE_STRIPE_PUBLIC_KEY',
+  VITE_DELIVERY_MODE: '$VITE_DELIVERY_MODE'
 };
 EOF
 

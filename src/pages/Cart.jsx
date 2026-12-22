@@ -19,6 +19,8 @@
 //                            de quota inutilisable, prix minimum à 0,50 €
 // 2026-12-16    Louvel       #121 : produits à variantes, limite par commande
 //                            du modèle entier (product_group.max_order)
+// 2026-12-22    Louvel       mode « tournee » (lerayon56) : pas de frais de
+//                            port, paiement à la livraison
 // =============================================================================
 // Importing dependencies
 import { useState, useEffect, useRef, useMemo, useCallback, memo } from 'react';
@@ -28,6 +30,7 @@ import { useCart } from "@context/CartContext.jsx";
 import { supabase } from "@lib/supabaseClient";
 import { displayNotification } from '@lib/displayNotification.jsx';
 import { formatKg } from "@lib/format";
+import { IS_TOURNEE } from "@lib/deliveryMode.js";
 import { groupQuantityInCart, groupLimitMessage } from "@lib/variants.js";
 
 // Importing common components
@@ -111,7 +114,7 @@ DisplayProductCard.displayName = 'DisplayProductCard';
 
 function Cart() {
     const [productsInCart, setProductsInCart] = useState([])
-    const [shippingCost, setShippingCost] = useState(1.35)
+    const [shippingCost, setShippingCost] = useState(IS_TOURNEE ? 0 : 1.35)
     const [packagingWeight, setPackagingWeight] = useState(300)
     const isNotified = useRef(false)
     const [loading, setLoading] = useState(true);
@@ -279,7 +282,8 @@ function Cart() {
 
     // Charger les frais de livraison
     useEffect(() => {
-        if (shippingCostFetched.current) return;
+        // En tournée, pas de frais de port : la constante shippingCost est ignorée.
+        if (IS_TOURNEE || shippingCostFetched.current) return;
 
         const fetchShippingCost = async () => {
             const { data, error } = await supabase
@@ -713,10 +717,12 @@ function Cart() {
                                             <span className="font-semibold">{formatKg(productsWeightTotal)}</span>
                                         </div>
 
-                                        <div className="flex justify-between text-gray-700">
-                                            <span className="text-sm">Participation solidaire</span>
-                                            <span className="font-semibold">{shippingCost}€</span>
-                                        </div>
+                                        {!IS_TOURNEE && (
+                                            <div className="flex justify-between text-gray-700">
+                                                <span className="text-sm">Participation solidaire</span>
+                                                <span className="font-semibold">{shippingCost}€</span>
+                                            </div>
+                                        )}
 
                                         <div className="flex justify-between text-gray-700">
                                             <span>Nombre de produits</span>
@@ -792,10 +798,10 @@ function Cart() {
                                     </button>
 
                                     <div className="mt-4 text-xs text-center text-gray-500">
-                                        <p>🔒 Paiement sécurisé</p>
+                                        <p>{IS_TOURNEE ? 'Paiement à la livraison' : '🔒 Paiement sécurisé'}</p>
                                         {/* Conseil paiement par téléphone : uniquement quand la personne paie
                                             elle-même (pas pour un colis urgent ni une commande sur autorisation) */}
-                                        {!isUrgentOrder && !authorization && (
+                                        {!IS_TOURNEE && !isUrgentOrder && !authorization && (
                                             <div className="mt-4 p-3 rounded-lg bg-blue-50 border border-blue-200 text-sm text-gray-700">
                                                 <p className="font-semibold text-[#3435FF] mb-1">💡 Payez avec votre téléphone</p>
                                                 <p>
