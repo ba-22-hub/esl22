@@ -24,6 +24,7 @@ const EMPTY_COMMUNE = { name: "", postalCode: "", stopPlace: "" };
 // Messages compréhensibles pour les refus prévus par la base.
 const errorText = (error) => {
   if (error.code === "23505") return "Elle existe déjà.";
+  if (error.code === "23503") return "Des commandes sont déjà enregistrées pour cette commune.";
   return error.message;
 };
 
@@ -49,7 +50,7 @@ function TourneesDashboard() {
   const load = useCallback(async () => {
     const [c, t] = await Promise.all([
       supabase.from("Commune").select("*").order("name"),
-      supabase.from("Tournee").select("*, TourneeCommune(communeId)").order("date"),
+      supabase.from("Tournee").select("*, TourneeCommune(communeId), cart(count)").order("date"),
     ]);
     setLoading(false);
     const error = c.error || t.error;
@@ -96,7 +97,9 @@ function TourneesDashboard() {
   };
 
   const setStatus = (tournee, status) => {
-    if (status === "annulee" && !window.confirm(`Annuler la tournée du ${formatTourneeDate(tournee.date)} ?`)) return;
+    const orders = tournee.cart[0].count;
+    const warning = orders > 0 ? `\n\n${orders} commande(s) enregistrée(s) : les bénéficiaires ne sont pas prévenus automatiquement.` : "";
+    if (status === "annulee" && !window.confirm(`Annuler la tournée du ${formatTourneeDate(tournee.date)} ?${warning}`)) return;
     run(
       supabase.from("Tournee").update({ status }).eq("id", tournee.id).select("id"),
       status === "annulee" ? "Tournée annulée" : "Tournée rétablie", "Tournée non modifiée"
@@ -163,7 +166,7 @@ function TourneesDashboard() {
             </button>
           )}
         </div>
-        <p className="text-sm text-gray-600 mt-1">Commandes jusqu'au {formatDeadline(t.orderDeadline)}</p>
+        <p className="text-sm text-gray-600 mt-1">Commandes jusqu'au {formatDeadline(t.orderDeadline)} — {t.cart[0].count} commande{t.cart[0].count > 1 ? "s" : ""}</p>
         <div className="flex flex-wrap gap-x-5 gap-y-2 mt-3">
           {communes.filter((c) => c.active || servedIds.has(c.id)).map((c) => (
             <label key={c.id} className="flex items-center gap-2 text-sm">

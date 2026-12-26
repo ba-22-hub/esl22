@@ -36,3 +36,18 @@ export const formatDeadline = (timestamp) =>
 /** Peut-on encore commander pour cette tournée ? */
 export const isOrderable = (tournee, now = new Date()) =>
     tournee.status === 'ouverte' && new Date(tournee.orderDeadline) > now;
+
+// Statuts d'une commande de tournée. Les codes en base sont ceux d'esl22
+// (« paid », « validated »…) ; seuls les libellés changent, le paiement
+// se faisant à la livraison.
+export const TOURNEE_STATUS = {
+    paid: { label: 'Enregistrée', text: 'Votre commande est enregistrée' },
+    validated: { label: 'En préparation', text: 'Votre commande est en préparation' },
+    shipped: { label: 'Dans le camion', text: 'Votre commande est dans le camion' },
+    delivered: { label: 'Livrée', text: 'Votre commande a été livrée' },
+};
+
+/** Remplace les libellés d'une table de statuts, en gardant ses couleurs. */
+export const withTourneeStatus = (config) =>
+    Object.fromEntries(Object.entries(config).map(([code, value]) =>
+        [code, { ...value, ...TOURNEE_STATUS[code], subText: 'Paiement à la livraison' }]));

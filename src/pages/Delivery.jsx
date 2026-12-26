@@ -17,6 +17,8 @@ import { supabase } from '@lib/supabaseClient.js';
 import { useNavigate } from 'react-router-dom';
 import { useAuthor } from '@context/AuthorContext.jsx'
 import { displayNotification } from '@lib/displayNotification.jsx';
+import { IS_TOURNEE } from "@lib/deliveryMode.js";
+import { formatTourneeDate, withTourneeStatus } from "@lib/tournees.js";
 import 'leaflet/dist/leaflet.css';
 
 // Importing common components
@@ -52,7 +54,7 @@ function Delivery() {
             // billingClientId, non dans client_id.
             const { data, error } = await supabase
                 .from('cart')
-                .select('*')
+                .select(IS_TOURNEE ? '*, Tournee(date, status), Commune(name, stopPlace)' : '*')
                 .or(`client_id.eq.${user.id},billingClientId.eq.${user.id}`)
                 .order('created_at', { ascending: false });
 
@@ -108,7 +110,7 @@ function Delivery() {
         return content.reduce((sum, product) => sum + product.quantity, 0);
     };
 
-    const statusConfig = {
+    const dpdStatus = {
         paid: { 
             label: "Payée",
             text: "Colis en cours de validation par la banque alimentaire",
@@ -138,6 +140,7 @@ function Delivery() {
             bgColor: "bg-green-100" 
         },
     };
+    const statusConfig = IS_TOURNEE ? withTourneeStatus(dpdStatus) : dpdStatus;
 
     return (
         <>
@@ -204,6 +207,19 @@ function Delivery() {
                                                             )
                                                         )}
                                                     </div>
+
+                                                    {delivery.Tournee && (
+                                                        delivery.Tournee.status === 'annulee' ? (
+                                                            <p className="font-semibold text-red-700">
+                                                                ⚠️ La tournée du {formatTourneeDate(delivery.Tournee.date)} est annulée : le camion ne passera pas.
+                                                            </p>
+                                                        ) : (
+                                                            <p className="font-semibold text-gray-800">
+                                                                🚚 Livraison le {formatTourneeDate(delivery.Tournee.date)} à {delivery.Commune?.name}
+                                                                {delivery.Commune?.stopPlace && ` — ${delivery.Commune.stopPlace}`}
+                                                            </p>
+                                                        )
+                                                    )}
 
                                                     <div className="flex items-center gap-6 mt-3">
                                                         <div className="flex items-center gap-2">
@@ -273,7 +289,7 @@ function Delivery() {
                                                             <div className="flex justify-between">
                                                                 <span className="text-gray-600">Référence</span>
                                                                 <span className="font-mono font-semibold text-[#3435FF]">
-                                                                    {delivery.orderReference || 'En attente'}
+                                                                    {delivery.orderReference || (IS_TOURNEE ? delivery.id.slice(0, 8) : 'En attente')}
                                                                 </span>
                                                             </div>
                                                             <div className="flex justify-between">
@@ -297,7 +313,7 @@ function Delivery() {
                                                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
                                                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
                                                             </svg>
-                                                            Suivi du colis
+                                                            {IS_TOURNEE ? 'Suivi de la commande' : 'Suivi du colis'}
                                                         </h4>
                                                         <div className="space-y-4">
                                                             <div className={`border ${statusConfig[delivery.status]?.bgColor} ${statusConfig[delivery.status]?.color} rounded-lg p-4 text-center`}>
@@ -331,7 +347,7 @@ function Delivery() {
                                                             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
                                                             </svg>
-                                                            Contenu du colis
+                                                            {IS_TOURNEE ? 'Contenu de la commande' : 'Contenu du colis'}
                                                         </h4>
                                                     </div>
                                                     <div className="overflow-x-auto">

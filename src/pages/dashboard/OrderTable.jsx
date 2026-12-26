@@ -41,6 +41,8 @@ import { useEffect, useState } from "react";
 import { useAuthor } from "@context/AuthorContext";
 import { useNavigate } from "react-router-dom";
 import { displayNotification } from '@lib/displayNotification.jsx';
+import { IS_TOURNEE } from "@lib/deliveryMode.js";
+import { formatTourneeDate, withTourneeStatus } from "@lib/tournees.js";
 import { supabase } from "@lib/supabaseClient";
 import { getPickupPoint } from '@lib/pudo_helper.js';
 
@@ -105,6 +107,7 @@ function OrderTable() {
                 pickupPointCity,
                 shippingWeightKg,
                 shippingHistory,
+                ${IS_TOURNEE ? "Tournee(date, status), Commune(name)," : ""}
                 User: client_id (
                 firstName,
                 lastName,
@@ -551,6 +554,8 @@ function OrderTable() {
         }
     };
 
+    // En tournée, pas d'étiquette : la commande passe simplement en préparation.
+    const prepareTournee = (id) => updateOrderStatus(id, 'validated', `Commande ${id} marquée comme "En préparation" ✅`);
     const prepareDPD = (id) => generateDPDLabel(orders.find(o => o.id === id), updateOrderStatus(id, 'validated', `Commande ${id} marquée comme "En préparation DPD" ✅`));
     const markAsShipped = (id) => updateOrderStatus(id, 'shipped', `Commande ${id} marquée comme "Expédiée" ✅`);
     const confirmDelivery = (id) => updateOrderStatus(id, 'delivered', `Commande ${id} marquée comme "Livrée" ✅`);
@@ -678,12 +683,13 @@ function OrderTable() {
         }
     };
 
-    const statusConfig = {
+    const dpdStatus = {
         paid: { label: "Payée", color: "text-blue-600", bgColor: "bg-blue-100" },
         validated: { label: "En préparation DPD", color: "text-yellow-600", bgColor: "bg-yellow-100" },
         shipped: { label: "Expédiée", color: "text-purple-600", bgColor: "bg-purple-100" },
         delivered: { label: "Livrée", color: "text-green-600", bgColor: "bg-green-100" },
     };
+    const statusConfig = IS_TOURNEE ? withTourneeStatus(dpdStatus) : dpdStatus;
 
     async function downloadLabel(order) {
         const { data: labelData, error: labelError } = await supabase
@@ -786,7 +792,7 @@ async function generateInvoice(order) {
                             : 'bg-white text-rayonblue border-2 border-rayonblue hover:bg-blue-50'
                             }`}
                     >
-                        💳 Payées ({paidOrders.length})
+                        {IS_TOURNEE ? "📝 Enregistrées" : "💳 Payées"} ({paidOrders.length})
                     </button>
                     <button
                         onClick={() => setActiveTab('validated')}
@@ -795,7 +801,7 @@ async function generateInvoice(order) {
                             : 'bg-white text-yellow-600 border-2 border-yellow-500 hover:bg-yellow-50'
                             }`}
                     >
-                        📦 En préparation DPD ({validatedOrders.length})
+                        {IS_TOURNEE ? "📦 En préparation" : "📦 En préparation DPD"} ({validatedOrders.length})
                     </button>
                     <button
                         onClick={() => setActiveTab('shipped')}
@@ -804,7 +810,7 @@ async function generateInvoice(order) {
                             : 'bg-white text-purple-600 border-2 border-purple-500 hover:bg-purple-50'
                             }`}
                     >
-                        🚚 Expédiées ({shippedOrders.length})
+                        {IS_TOURNEE ? "🚚 Dans le camion" : "🚚 Expédiées"} ({shippedOrders.length})
                     </button>
                     <button
                         onClick={() => setActiveTab('delivered')}
@@ -815,14 +821,14 @@ async function generateInvoice(order) {
                     >
                         ✅ Livrées ({deliveredOrders.length})
                     </button>
-                    <button
+                    {!IS_TOURNEE && <button
                         onClick={() => exportRecapXLSX(displayOrders)}
                         disabled={isExporting || displayOrders.length === 0}
                         className="ml-auto px-6 py-3 rounded-lg font-semibold transition bg-rayonorange text-white hover:opacity-90 disabled:opacity-50"
                         title="Exporter le récapitulatif des colis de cet onglet (fichier des livraisons DPD)"
                     >
                         {isExporting ? "⏳ Export..." : "📄 Exporter le récap colis (Excel)"}
-                    </button>
+                    </button>}
                 </div>
 
                 {/* Liste des commandes */}
@@ -854,6 +860,12 @@ async function generateInvoice(order) {
                                                         <p className="text-xs text-gray-500">
                                                             {order.User.email}
                                                             {order.User.phone && <> · 📞 {order.User.phone}</>}
+                                                        </p>
+                                                    )}
+                                                    {order.Tournee && (
+                                                        <p className="text-sm font-semibold text-gray-700">
+                                                            🚚 {formatTourneeDate(order.Tournee.date)} — {order.Commune?.name}
+                                                            {order.Tournee.status === "annulee" && <span className="ml-2 text-red-700">⚠️ tournée annulée</span>}
                                                         </p>
                                                     )}
                                                     {order.isUrgent && (
@@ -892,21 +904,21 @@ async function generateInvoice(order) {
                                             {/* Boutons de transition de statut */}
                                             {order.status === 'paid' && (
                                                 <button
-                                                    onClick={() => prepareDPD(order.id)}
+                                                    onClick={() => (IS_TOURNEE ? prepareTournee : prepareDPD)(order.id)}
                                                     disabled={isGeneratingLabel}
                                                     className="px-3 py-2 bg-yellow-500 hover:bg-yellow-600 text-white rounded-lg transition text-sm font-medium disabled:opacity-50"
-                                                    title="En préparation DPD"
+                                                    title={statusConfig.validated.label}
                                                 >
-                                                    {isGeneratingLabel ? "⏳ Génération..." : "Préparer DPD"}
+                                                    {isGeneratingLabel ? "⏳ Génération..." : IS_TOURNEE ? "Préparer" : "Préparer DPD"}
                                                 </button>
                                             )}
                                             {order.status === 'validated' && (
                                                 <button
                                                     onClick={() => markAsShipped(order.id)}
                                                     className="px-3 py-2 bg-purple-500 hover:bg-purple-600 text-white rounded-lg transition text-sm font-medium"
-                                                    title="Marquer comme expédiée"
+                                                    title={`Marquer comme « ${statusConfig.shipped.label} »`}
                                                 >
-                                                    Expédier
+                                                    {IS_TOURNEE ? "Charger" : "Expédier"}
                                                 </button>
                                             )}
                                             {order.status === 'shipped' && (
@@ -1013,7 +1025,7 @@ async function generateInvoice(order) {
                                                             Télécharger la facture
                                                         </button>
                                                     </div>
-                                                ) : (
+                                                ) : !IS_TOURNEE && (
                                                     <div>
                                                         <button
                                                             onClick={() => generateInvoice(order)}
@@ -1040,11 +1052,11 @@ async function generateInvoice(order) {
                                         <div className="mt-4 flex gap-2">
                                             {order.status === 'paid' && (
                                                 <button
-                                                    onClick={() => prepareDPD(order.id)}
+                                                    onClick={() => (IS_TOURNEE ? prepareTournee : prepareDPD)(order.id)}
                                                     disabled={isGeneratingLabel}
                                                     className="flex-1 px-6 py-3 bg-yellow-500 hover:bg-yellow-600 text-white rounded-lg font-semibold transition disabled:opacity-50"
                                                 >
-                                                    {isGeneratingLabel ? "⏳ Génération en cours..." : "✅ En préparation DPD"}
+                                                    {isGeneratingLabel ? "⏳ Génération en cours..." : `✅ ${statusConfig.validated.label}`}
                                                 </button>
                                             )}
                                             {order.status === 'validated' && (
@@ -1052,7 +1064,7 @@ async function generateInvoice(order) {
                                                     onClick={() => markAsShipped(order.id)}
                                                     className="flex-1 px-6 py-3 bg-purple-500 hover:bg-purple-600 text-white rounded-lg font-semibold transition"
                                                 >
-                                                    🚚 Marquer comme expédiée
+                                                    {IS_TOURNEE ? "🚚 Marquer comme chargée dans le camion" : "🚚 Marquer comme expédiée"}
                                                 </button>
                                             )}
                                             {order.status === 'shipped' && (
@@ -1063,7 +1075,7 @@ async function generateInvoice(order) {
                                                     ✅ Confirmer la livraison
                                                 </button>
                                             )}
-                                            {order.status === 'shipped' && (
+                                            {!IS_TOURNEE && order.status === 'shipped' && (
                                                 <button
                                                     onClick={() => revertToPaid(order)}
                                                     className="px-6 py-3 bg-white border border-red-300 text-red-600 hover:bg-red-50 rounded-lg font-semibold transition"
