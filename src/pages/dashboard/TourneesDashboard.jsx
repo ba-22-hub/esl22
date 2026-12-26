@@ -16,6 +16,7 @@ import {
   formatDeadline, formatTourneeDate, isMonday, isOrderable, nextFreeMonday, todayParis,
 } from "@lib/tournees.js";
 import Loading from "@common/Loading.jsx";
+import PostalCodeCityInput from "@common/PostalCodeCityInput.jsx";
 
 const INPUT = "h-10 px-3 rounded border border-gray-300 focus:ring-2 focus:ring-rayonorange";
 const EMPTY_COMMUNE = { name: "", postalCode: "", stopPlace: "" };
@@ -42,6 +43,7 @@ function TourneesDashboard() {
   const [newDate, setNewDate] = useState("");
   const [showPast, setShowPast] = useState(false);
   const [form, setForm] = useState(EMPTY_COMMUNE);
+  const [communeValid, setCommuneValid] = useState(false); // code postal et commune reconnus
   const [editedId, setEditedId] = useState(null); // commune en cours de modification
 
   const load = useCallback(async () => {
@@ -215,28 +217,29 @@ function TourneesDashboard() {
 
       <section>
         <h2 className="text-2xl font-bold text-rayonblue mb-4">Communes desservies</h2>
-        <form onSubmit={saveCommune} className="bg-white rounded-lg shadow p-4 flex flex-wrap items-end gap-3 mb-4">
-          <label className="text-sm text-gray-700">
-            Commune
-            <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className={`${INPUT} block mt-1 w-56`} />
-          </label>
-          <label className="text-sm text-gray-700">
-            Code postal
-            <input
-              required inputMode="numeric" pattern="[0-9]{5}" maxLength={5} title="5 chiffres"
-              value={form.postalCode} onChange={(e) => setForm({ ...form, postalCode: e.target.value })}
-              className={`${INPUT} block mt-1 w-28`}
-            />
-          </label>
+        <form onSubmit={saveCommune} className="bg-white rounded-lg shadow p-4 flex flex-wrap items-start gap-3 mb-4">
+          {/* La clé relance la recherche quand on passe d'une commune à l'autre */}
+          <PostalCodeCityInput
+            key={editedId || "new"}
+            postalCode={form.postalCode}
+            city={form.name}
+            required
+            onChange={({ postalCode, city, isValid }) => {
+              setForm((prev) => ({ ...prev, postalCode, name: city }));
+              setCommuneValid(isValid);
+            }}
+            labelClassName="text-sm text-gray-700 block mb-1"
+            inputClassName={`${INPUT} w-56`}
+          />
           <label className="text-sm text-gray-700 flex-1 min-w-[14rem]">
             Point d'arrêt du camion
             <input value={form.stopPlace} onChange={(e) => setForm({ ...form, stopPlace: e.target.value })} className={`${INPUT} block mt-1 w-full`} />
           </label>
-          <button type="submit" disabled={busy} className="h-10 px-5 bg-green-600 hover:bg-green-700 text-white rounded-lg font-semibold disabled:opacity-50">
+          <button type="submit" disabled={busy || !communeValid} className="mt-6 h-10 px-5 bg-green-600 hover:bg-green-700 text-white rounded-lg font-semibold disabled:opacity-50">
             {editedId ? "Enregistrer" : "Ajouter"}
           </button>
           {editedId && (
-            <button type="button" onClick={resetForm} className="h-10 px-4 rounded-lg border border-gray-400 text-gray-700 hover:bg-gray-100">
+            <button type="button" onClick={resetForm} className="mt-6 h-10 px-4 rounded-lg border border-gray-400 text-gray-700 hover:bg-gray-100">
               Abandonner
             </button>
           )}
