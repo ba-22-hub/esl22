@@ -35,7 +35,8 @@
 //                            shippingHistory ; référence DPD suffixée -R1, -R2…
 // 2026-12-27    Louvel       #118 : le détail d'une commande affiche le total de
 //                            la ligne (prix × quantité) et non plus le seul
-//                            prix unitaire, désormais rappelé à côté
+//                            prix unitaire, désormais rappelé à côté ; ligne
+//                            « Participation solidaire » au-dessus du total
 //
 // =============================================================================
 
@@ -169,6 +170,15 @@ function OrderTable() {
     };
 
     const formatKg = (kg) => `${kg.toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} kg`;
+
+    // Participation solidaire (transport) comprise dans le prix de la commande.
+    // Déduite du prix enregistré, et non lue dans constants : elle reste juste
+    // pour les anciennes commandes si le tarif change.
+    const participationOf = (order) => {
+        const products = parseContent(order.content).reduce(
+            (acc, p) => acc + (parseFloat(p.salePrice) || 0) * (parseFloat(p.quantity) || 0), 0);
+        return Math.round(((order.price || 0) - products) * 100) / 100;
+    };
 
     // Téléphone / mail du destinataire réel du colis
     const recipientContact = (order) => {
@@ -958,6 +968,16 @@ async function generateInvoice(order) {
                                                     {formatKg(orderWeightKg(order))}
                                                 </span>
                                             </div>
+
+                                            {/* Participation solidaire : absente si le prix n'en comprend pas */}
+                                            {participationOf(order) > 0 && (
+                                                <div className="mt-4 pt-4 border-t border-gray-200 flex justify-between items-center">
+                                                    <span className="text-gray-800">Participation solidaire</span>
+                                                    <span className="text-rayonorange font-semibold">
+                                                        {participationOf(order).toFixed(2)} €
+                                                    </span>
+                                                </div>
+                                            )}
 
                                             {/* Total */}
                                             <div className="mt-4 pt-4 border-t border-gray-200 flex justify-between items-center">
