@@ -92,6 +92,11 @@ function ChoixTournee() {
 
     const tournee = useMemo(() => tournees.find((t) => t.id === tourneeId), [tournees, tourneeId]);
     const commune = tournee?.communes.find((c) => c.id === communeId);
+    // La commune du bénéficiaire en tête de liste, les autres par ordre alphabétique.
+    const home = homeCommune(tournee, profile);
+    const communeOptions = home
+        ? [home, ...tournee.communes.filter((c) => c !== home)]
+        : tournee?.communes;
     const isEmpty = !cart?.content || Object.keys(cart.content).length === 0;
 
     const chooseTournee = (t) => {
@@ -176,8 +181,10 @@ function ChoixTournee() {
                                 className="w-full h-11 px-3 rounded-lg border border-gray-300 bg-white"
                             >
                                 <option value="">Choisissez la commune</option>
-                                {tournee.communes.map((c) => (
-                                    <option key={c.id} value={c.id}>{c.name} ({c.postalCode})</option>
+                                {communeOptions.map((c) => (
+                                    <option key={c.id} value={c.id}>
+                                        {c.name} ({c.postalCode}){c === home ? ' — votre commune' : ''}
+                                    </option>
                                 ))}
                             </select>
                             {commune && (
