@@ -1,4 +1,4 @@
-## V26 - 2026-12-27 et test-4.8.2
+## V26 => V27 - 2026-12-27 et test-4.8.2 => test-4.8.3 (reprise suite à ligne Participation solidaire dans la commande 
 - Traitement du ticket #118 => total-ligne-commande
 
 
