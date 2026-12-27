@@ -33,6 +33,9 @@
 //                            qui repasse la commande en "Payée" ; l'expédition
 //                            annulée (n° colis, étiquette…) est archivée dans
 //                            shippingHistory ; référence DPD suffixée -R1, -R2…
+// 2026-12-27    Louvel       #118 : le détail d'une commande affiche le total de
+//                            la ligne (prix × quantité) et non plus le seul
+//                            prix unitaire, désormais rappelé à côté
 //
 // =============================================================================
 
@@ -673,7 +676,12 @@ function OrderTable() {
                                 </span>
                                 <span className="text-gray-800">{item.name}</span>
                             </div>
-                            <span className="text-rayonorange font-semibold">{item.salePrice.toFixed(2)} €</span>
+                            <div className="ml-4 text-right whitespace-nowrap">
+                                {item.quantity > 1 && (
+                                    <span className="text-xs text-gray-500 mr-3">{item.salePrice.toFixed(2)} € l'unité</span>
+                                )}
+                                <span className="text-rayonorange font-semibold">{(item.salePrice * item.quantity).toFixed(2)} €</span>
+                            </div>
                         </div>
                     ))}
                 </div>
