@@ -84,7 +84,7 @@ function SamplePrevArrow(props) {
 
 function ProductCarousel({ data }) {
   const { user } = useAuthor();
-  const { cart, setCart, isLoaded } = useCart();
+  const { cart, setCart, isLoaded, availableStock } = useCart();
 
   const [stockIncertainThreshold, setStockIncertainThreshold] = useState(3);
   const [selectedProduct, setSelectedProduct] = useState(null);
@@ -170,7 +170,7 @@ function ProductCarousel({ data }) {
         }
       }
 
-      if (product.stock >= productInCart + 1) {
+      if (availableStock(product) >= productInCart + 1) {
         if (productInCart < product.max_order) {
           setCart(prev => ({
             ...prev,

@@ -49,6 +49,7 @@ import DemanderUnLien from "@pages/DemanderUnLien.jsx";
 import Footer from "@common/Footer.jsx";
 import ClientNavbar from "@common/ClientNavbar";
 import UrgentOrderBanner from "@common/UrgentOrderBanner.jsx";
+import OrderEditBanner from "@common/OrderEditBanner.jsx";
 import FirstConnection from "./pages/FirstConnection";
 import Cgu from "./pages/Cgu";
 import ScrollToTop from "@common/ScrollToTop.jsx";
@@ -66,6 +67,7 @@ function App() {
 
       <ClientNavbar></ClientNavbar>
       <UrgentOrderBanner />
+      <OrderEditBanner />
       <CartSummaryBar />
       <ScrollToTop />
 

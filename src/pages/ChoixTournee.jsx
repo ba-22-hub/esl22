@@ -9,6 +9,7 @@
 //                            enregistrement par create_tournee_order (sans
 //                            Stripe ni DPD). La commune de la fiche du
 //                            bénéficiaire est proposée d'office.
+// 2026-12-27    Louvel       modification d'une commande déjà enregistrée
 //
 // =============================================================================
 import { useEffect, useMemo, useState } from 'react';
@@ -31,7 +32,7 @@ const homeCommune = (tournee, profile) =>
 function ChoixTournee() {
     const navigate = useNavigate();
     const { user, loading: authorLoading } = useAuthor();
-    const { cart, setCart, isLoaded, cartTotals } = useCart();
+    const { cart, setCart, isLoaded, cartTotals, editedOrder, endOrderEdit } = useCart();
 
     const [tournees, setTournees] = useState([]);
     const [profile, setProfile] = useState(null);
@@ -42,7 +43,7 @@ function ChoixTournee() {
     const [error, setError] = useState(null);
 
     useEffect(() => {
-        if (authorLoading) return;
+        if (authorLoading || !isLoaded) return;
         if (!user) {
             navigate('/login');
             return;
@@ -71,6 +72,14 @@ function ChoixTournee() {
             setTournees(list);
             setProfile(u.data);
 
+            // Modification : on repart de la tournée et de la commune déjà choisies.
+            const current = list.find((x) => x.id === editedOrder?.tourneeId);
+            if (current) {
+                setTourneeId(current.id);
+                setCommuneId(current.communes.find((c) => c.id === editedOrder.communeId)?.id || '');
+                return;
+            }
+
             // Première tournée qui passe dans la commune du bénéficiaire, sinon la prochaine.
             const first = list.find((x) => homeCommune(x, u.data)) || list[0];
             if (first) {
@@ -79,7 +88,7 @@ function ChoixTournee() {
             }
         };
         load();
-    }, [authorLoading, user, navigate]);
+    }, [authorLoading, isLoaded, user, navigate, editedOrder?.id, editedOrder?.tourneeId, editedOrder?.communeId]);
 
     const tournee = useMemo(() => tournees.find((t) => t.id === tourneeId), [tournees, tourneeId]);
     const commune = tournee?.communes.find((c) => c.id === communeId);
@@ -101,25 +110,27 @@ function ChoixTournee() {
         }
         setSending(true);
         setError(null);
-        const { error: orderError } = await supabase.rpc('create_tournee_order', {
+        const { error: orderError } = await supabase.rpc('save_tournee_order', {
             p_items: cart.content,
             p_tournee: tournee.id,
             p_commune: commune.id,
+            p_order: editedOrder?.id ?? null,
         });
         setSending(false);
         if (orderError) {
             // P0001 : refus rédigé en français par la base, à montrer tel quel.
             setError(orderError.code === 'P0001'
                 ? orderError.message
-                : "Votre commande n'a pas pu être enregistrée. Votre panier est conservé, réessayez dans un instant.");
+                : "L'enregistrement n'a pas abouti. Votre panier est conservé, réessayez dans un instant.");
             return;
         }
         displayNotification(
-            'Votre commande est enregistrée',
+            editedOrder ? 'Votre commande est modifiée' : 'Votre commande est enregistrée',
             `Livraison le ${formatTourneeDate(tournee.date)} à ${commune.name}. Vous paierez à la livraison.`,
             'success', 10000
         );
-        setCart({ content: {} });
+        if (editedOrder) endOrderEdit();
+        else setCart({ content: {} });
         navigate('/delivery');
     };
 
@@ -197,7 +208,7 @@ function ChoixTournee() {
                             disabled={sending || !commune || !cartTotals.ready}
                             className="w-full py-4 rounded-lg font-bold text-lg bg-[#FF8200] hover:bg-[#ff9800] text-white disabled:bg-gray-300 disabled:text-gray-500 disabled:cursor-not-allowed"
                         >
-                            {sending ? 'Enregistrement…' : 'Confirmer ma commande'}
+                            {sending ? 'Enregistrement…' : editedOrder ? 'Enregistrer les modifications' : 'Confirmer ma commande'}
                         </button>
                     </>
                 )}

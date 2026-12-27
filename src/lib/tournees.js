@@ -15,9 +15,14 @@ const addDays = (isoDate, days) => {
 
 export const isMonday = (isoDate) => new Date(`${isoDate}T00:00:00Z`).getUTCDay() === 1;
 
-/** Premier lundi libre dont le jeudi limite (4 jours avant) n'est pas encore arrivé. */
-export function nextFreeMonday(takenDates = [], today = todayParis()) {
-    let d = addDays(today, 5);
+export const WEEKDAYS = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
+
+/**
+ * Premier lundi libre dont le jour limite n'est pas encore arrivé.
+ * deadlineDay : 1 = lundi … 7 = dimanche (4 = jeudi, soit 4 jours avant le lundi).
+ */
+export function nextFreeMonday(takenDates = [], today = todayParis(), deadlineDay = 4) {
+    let d = addDays(today, 9 - deadlineDay);
     while (!isMonday(d) || takenDates.includes(d)) d = addDays(d, 1);
     return d;
 }
@@ -36,6 +41,14 @@ export const formatDeadline = (timestamp) =>
 /** Peut-on encore commander pour cette tournée ? */
 export const isOrderable = (tournee, now = new Date()) =>
     tournee.status === 'ouverte' && new Date(tournee.orderDeadline) > now;
+
+/**
+ * Le bénéficiaire peut-il encore modifier ou annuler cette commande ? Même
+ * règle que release_tournee_order en base, qui a le dernier mot.
+ */
+export const isOrderEditable = (order) =>
+    order.status === 'paid' && !!order.Tournee &&
+    (order.Tournee.status === 'annulee' || isOrderable(order.Tournee));
 
 // Statuts d'une commande de tournée. Les codes en base sont ceux d'esl22
 // (« paid », « validated »…) ; seuls les libellés changent, le paiement

@@ -124,7 +124,7 @@ function Cart() {
     const prevCartIds = useRef([])
 
     const { user, loading: authorLoading, checkHasRights, accountType } = useAuthor()
-    const { cart, setCart, isUrgentOrder, urgentBeneficiary } = useCart()
+    const { cart, setCart, isUrgentOrder, urgentBeneficiary, editedOrder, availableStock } = useCart()
 
     // Autorisation en cours lorsque c'est le bénéficiaire lui-même qui compose
     // son panier (étape 2). À distinguer du cas où le centre social commande à
@@ -388,7 +388,7 @@ function Cart() {
             displayNotification(msg.title, msg.text, "danger");
             return;
         }
-        if (product.stock > productInCart) {
+        if (availableStock(product) > productInCart) {
             if (productInCart < product.max_order) {
                 setCart(prev => ({
                     ...prev,
@@ -411,7 +411,7 @@ function Cart() {
                 "danger"
             );
         }
-    }, [setCart, cart, productsInCart]);
+    }, [setCart, cart, productsInCart, availableStock]);
 
     const handleRemoveFromCart = useCallback((productId) => {
         setCart(prevData => {
@@ -461,7 +461,11 @@ function Cart() {
             return;
         }
 
-        const userLimits = userData;
+        // Commande en cours de modification : son poids est déjà dans le compteur.
+        const userLimits = {
+            ...userData,
+            current_weight: Math.max(0, (userData.current_weight || 0) - (editedOrder?.quotaWeight || 0)),
+        };
 
         if (userLimits.weight_limit && (userLimits.current_weight + productsWeightTotal) > userLimits.weight_limit) {
             setValidationError(
@@ -507,7 +511,7 @@ function Cart() {
             return;
         }
 
-        const outOfStockProducts = productsInCart.filter(p => cart.content[p.id] > p.stock);
+        const outOfStockProducts = productsInCart.filter(p => cart.content[p.id] > availableStock(p));
         if (outOfStockProducts.length > 0) {
             displayNotification("Échec de validation du panier", "Stock insuffisant", "danger", 7000);
             return;
@@ -553,7 +557,7 @@ function Cart() {
             }
         }
         navigate("/chose-pickup-point")
-    }, [cart, productsPriceTotal, productsWeightTotal, productsInCart, user, navigate, isUrgentOrder, authorization, shippingCost, remainingAmount, roundTwoDigits]);
+    }, [cart, productsPriceTotal, productsWeightTotal, productsInCart, user, navigate, isUrgentOrder, authorization, shippingCost, remainingAmount, roundTwoDigits, editedOrder, availableStock]);
 
     return (
         <>

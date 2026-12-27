@@ -6,6 +6,8 @@
 // ----------    ----------    -------------------------------------------------
 // 2026-12-26    Louvel       lerayon56 : tournées du camion et communes
 //                            desservies. Affiché en mode « tournee » seulement.
+// 2026-12-27    Louvel       limite de commande : réglage général (constants)
+//                            et modification tournée par tournée
 //
 // =============================================================================
 
@@ -13,7 +15,7 @@ import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@lib/supabaseClient";
 import { displayNotification } from "@lib/displayNotification.jsx";
 import {
-  formatDeadline, formatTourneeDate, isMonday, isOrderable, nextFreeMonday, todayParis,
+  formatDeadline, formatTourneeDate, isMonday, isOrderable, nextFreeMonday, todayParis, WEEKDAYS,
 } from "@lib/tournees.js";
 import Loading from "@common/Loading.jsx";
 import PostalCodeCityInput from "@common/PostalCodeCityInput.jsx";
@@ -25,7 +27,14 @@ const EMPTY_COMMUNE = { name: "", postalCode: "", stopPlace: "" };
 const errorText = (error) => {
   if (error.code === "23505") return "Elle existe déjà.";
   if (error.code === "23503") return "Des commandes sont déjà enregistrées pour cette commune.";
+  if (error.code === "23514") return "La limite doit tomber avant midi, le jour de la tournée au plus tard.";
   return error.message;
+};
+
+/** Horodatage → valeur d'un champ datetime-local, à l'heure de l'ordinateur. */
+const toLocalInput = (timestamp) => {
+  const d = new Date(timestamp);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 };
 
 function badge(tournee) {
@@ -45,22 +54,32 @@ function TourneesDashboard() {
   const [showPast, setShowPast] = useState(false);
   const [form, setForm] = useState(EMPTY_COMMUNE);
   const [communeValid, setCommuneValid] = useState(false); // code postal et commune reconnus
+  const [deadline, setDeadline] = useState({ day: 4, hour: 12 }); // réglage affiché
+  const [savedDeadline, setSavedDeadline] = useState({ day: 4, hour: 12 }); // réglage en base
+  const [deadlineEdit, setDeadlineEdit] = useState(null); // { id, value } : limite d'une tournée
   const [editedId, setEditedId] = useState(null); // commune en cours de modification
 
   const load = useCallback(async () => {
-    const [c, t] = await Promise.all([
+    const [c, t, k] = await Promise.all([
       supabase.from("Commune").select("*").order("name"),
       supabase.from("Tournee").select("*, TourneeCommune(communeId), cart(count)").order("date"),
+      supabase.from("constants").select("name, value").in("name", ["tourneeDeadlineDay", "tourneeDeadlineHour"]),
     ]);
     setLoading(false);
-    const error = c.error || t.error;
+    const error = c.error || t.error || k.error;
     if (error) {
       displayNotification("Chargement des tournées impossible", error.message, "danger");
       return;
     }
     setCommunes(c.data);
     setTournees(t.data);
-    setNewDate(nextFreeMonday(t.data.map((x) => x.date)));
+    const setting = {
+      day: k.data.find((x) => x.name === "tourneeDeadlineDay")?.value ?? 4,
+      hour: k.data.find((x) => x.name === "tourneeDeadlineHour")?.value ?? 12,
+    };
+    setDeadline(setting);
+    setSavedDeadline(setting);
+    setNewDate(nextFreeMonday(t.data.map((x) => x.date), undefined, setting.day));
   }, []);
 
   useEffect(() => { load(); }, [load]);
@@ -94,6 +113,26 @@ function TourneesDashboard() {
       supabase.from("Tournee").insert({ date: newDate }).select("id"),
       `Tournée du ${formatTourneeDate(newDate)} créée`, "Tournée non créée"
     );
+  };
+
+  const saveDeadline = (e) => {
+    e.preventDefault();
+    const open = tournees.filter((t) => t.status === "ouverte" && t.date > todayParis()).length;
+    const apply = open > 0 && window.confirm(
+      `Appliquer aussi cette limite aux ${open} tournée(s) déjà créée(s) ?\n\nOK : oui, y compris celles dont la limite a été changée à la main.\nAnnuler : non, seulement aux prochaines.`
+    );
+    run(
+      supabase.rpc("set_tournee_deadline", { p_day: deadline.day, p_hour: deadline.hour, p_apply: apply }),
+      "Limite de commande enregistrée", "Limite non enregistrée"
+    );
+  };
+
+  const saveTourneeDeadline = async (tournee) => {
+    const ok = await run(
+      supabase.from("Tournee").update({ orderDeadline: new Date(deadlineEdit.value).toISOString() }).eq("id", tournee.id).select("id"),
+      "Limite de la tournée modifiée", "Limite non modifiée"
+    );
+    if (ok) setDeadlineEdit(null);
   };
 
   const setStatus = (tournee, status) => {
@@ -166,7 +205,26 @@ function TourneesDashboard() {
             </button>
           )}
         </div>
-        <p className="text-sm text-gray-600 mt-1">Commandes jusqu'au {formatDeadline(t.orderDeadline)} — {t.cart[0].count} commande{t.cart[0].count > 1 ? "s" : ""}</p>
+        {deadlineEdit?.id === t.id ? (
+          <div className="flex flex-wrap items-center gap-3 mt-2">
+            <label className="text-sm text-gray-700">
+              Commandes jusqu'au{" "}
+              <input type="datetime-local" required value={deadlineEdit.value} onChange={(e) => setDeadlineEdit({ ...deadlineEdit, value: e.target.value })} className={INPUT} />
+            </label>
+            <button type="button" disabled={busy || !deadlineEdit.value} onClick={() => saveTourneeDeadline(t)} className="text-sm text-rayonblue underline disabled:opacity-50">Enregistrer</button>
+            <button type="button" onClick={() => setDeadlineEdit(null)} className="text-sm text-gray-600 underline">Abandonner</button>
+          </div>
+        ) : (
+          <p className="text-sm text-gray-600 mt-1">
+            Commandes jusqu'au {formatDeadline(t.orderDeadline)}
+            {!locked && (
+              <button type="button" disabled={busy} onClick={() => setDeadlineEdit({ id: t.id, value: toLocalInput(t.orderDeadline) })} className="text-sm text-rayonblue underline mx-2 disabled:opacity-50">
+                Changer
+              </button>
+            )}
+            {" "}— {t.cart[0].count} commande{t.cart[0].count > 1 ? "s" : ""}
+          </p>
+        )}
         <div className="flex flex-wrap gap-x-5 gap-y-2 mt-3">
           {communes.filter((c) => c.active || servedIds.has(c.id)).map((c) => (
             <label key={c.id} className="flex items-center gap-2 text-sm">
@@ -201,8 +259,25 @@ function TourneesDashboard() {
           <p className="text-sm text-gray-600 basis-full">
             {activeCount === 0
               ? "Ajoutez d'abord les communes desservies, plus bas."
-              : `Les ${activeCount} communes actives y seront rattachées ; décochez ensuite celles qui ne sont pas desservies. Commandes possibles jusqu'au jeudi 12 h qui précède.`}
+              : `Les ${activeCount} communes actives y seront rattachées ; décochez ensuite celles qui ne sont pas desservies. Commandes possibles jusqu'au ${WEEKDAYS[savedDeadline.day - 1]} ${savedDeadline.hour} h qui précède.`}
           </p>
+        </form>
+
+        <form onSubmit={saveDeadline} className="bg-white rounded-lg shadow p-4 flex flex-wrap items-center gap-3 text-sm text-gray-700">
+          <span>Limite pour commander, modifier ou annuler : le</span>
+          <select aria-label="Jour limite" value={deadline.day} onChange={(e) => setDeadline({ ...deadline, day: Number(e.target.value) })} className={INPUT}>
+            {WEEKDAYS.map((name, i) => <option key={name} value={i + 1}>{name}</option>)}
+          </select>
+          <span>à</span>
+          <select aria-label="Heure limite" value={deadline.hour} onChange={(e) => setDeadline({ ...deadline, hour: Number(e.target.value) })} className={INPUT}>
+            {Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{h} h</option>)}
+          </select>
+          <span>avant la tournée</span>
+          {(deadline.day !== savedDeadline.day || deadline.hour !== savedDeadline.hour) && (
+            <button type="submit" disabled={busy} className="h-10 px-5 bg-green-600 hover:bg-green-700 text-white rounded-lg font-semibold disabled:opacity-50">
+              Enregistrer
+            </button>
+          )}
         </form>
 
         <ul className="space-y-3 mt-4">{upcoming.map((t) => renderTournee(t, false))}</ul>

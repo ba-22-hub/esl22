@@ -9,6 +9,8 @@
 // 2026-08-27    Louvel       étape 2 : le centre social voit aussi les
 //                            commandes qu'il finance, passées par un
 //                            bénéficiaire autorisé, distinguées des siennes
+// 2026-12-27    Louvel       lerayon56 : modifier ou annuler sa commande
+//                            jusqu'à la limite de la tournée
 //
 // =============================================================================
 // Importing dependencies
@@ -16,9 +18,10 @@ import React, { useEffect, useState, useRef } from 'react';
 import { supabase } from '@lib/supabaseClient.js';
 import { useNavigate } from 'react-router-dom';
 import { useAuthor } from '@context/AuthorContext.jsx'
+import { useCart } from '@context/CartContext.jsx';
 import { displayNotification } from '@lib/displayNotification.jsx';
 import { IS_TOURNEE } from "@lib/deliveryMode.js";
-import { formatTourneeDate, withTourneeStatus } from "@lib/tournees.js";
+import { formatDeadline, formatTourneeDate, isOrderEditable, withTourneeStatus } from "@lib/tournees.js";
 import 'leaflet/dist/leaflet.css';
 
 // Importing common components
@@ -32,7 +35,29 @@ function Delivery() {
     const isNotified = useRef(false)
 
     const { user, loading: authorLoading, checkHasRights } = useAuthor()
+    const { editedOrder, startOrderEdit, endOrderEdit } = useCart()
+    const [cancelling, setCancelling] = useState(false)
     const navigate = useNavigate()
+
+    const editOrder = (order) => {
+        startOrderEdit(order);
+        navigate('/cart');
+    };
+
+    const cancelOrder = async (order) => {
+        if (!window.confirm(`Annuler votre commande du ${formatTourneeDate(order.Tournee.date)} ? Elle sera supprimée.`)) return;
+        setCancelling(true);
+        const { error } = await supabase.rpc('cancel_tournee_order', { p_order: order.id });
+        setCancelling(false);
+        if (error) {
+            // P0001 : refus rédigé en français par la base
+            displayNotification("Commande non annulée", error.code === 'P0001' ? error.message : "Réessayez dans un instant.", "danger");
+            return;
+        }
+        if (editedOrder?.id === order.id) endOrderEdit();
+        setOngoingDeliveries((list) => list.filter((d) => d.id !== order.id));
+        displayNotification("Votre commande est annulée", "", "success");
+    };
 
     useEffect(() => {
         if (!user && !loading) {
@@ -54,7 +79,7 @@ function Delivery() {
             // billingClientId, non dans client_id.
             const { data, error } = await supabase
                 .from('cart')
-                .select(IS_TOURNEE ? '*, Tournee(date, status), Commune(name, stopPlace)' : '*')
+                .select(IS_TOURNEE ? '*, Tournee(date, status, orderDeadline), Commune(name, stopPlace)' : '*')
                 .or(`client_id.eq.${user.id},billingClientId.eq.${user.id}`)
                 .order('created_at', { ascending: false });
 
@@ -219,6 +244,20 @@ function Delivery() {
                                                                 {delivery.Commune?.stopPlace && ` — ${delivery.Commune.stopPlace}`}
                                                             </p>
                                                         )
+                                                    )}
+
+                                                    {IS_TOURNEE && isOrderEditable(delivery) && (
+                                                        <div className="flex flex-wrap items-center gap-3 mt-3">
+                                                            <button type="button" disabled={cancelling} onClick={() => editOrder(delivery)} className="px-4 py-2 rounded-lg text-sm font-semibold border border-[#3435FF] text-[#3435FF] hover:bg-blue-50 disabled:opacity-50">
+                                                                Modifier
+                                                            </button>
+                                                            <button type="button" disabled={cancelling} onClick={() => cancelOrder(delivery)} className="px-4 py-2 rounded-lg text-sm font-semibold border border-red-600 text-red-700 hover:bg-red-50 disabled:opacity-50">
+                                                                Annuler la commande
+                                                            </button>
+                                                            {delivery.Tournee.status === 'ouverte' && (
+                                                                <span className="text-sm text-gray-600">Possible jusqu'au {formatDeadline(delivery.Tournee.orderDeadline)}</span>
+                                                            )}
+                                                        </div>
                                                     )}
 
                                                     <div className="flex items-center gap-6 mt-3">

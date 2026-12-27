@@ -8,6 +8,7 @@
 //                            bénéficiaire (sessionStorage)
 // 2026-10-28    Louvel       totaux du panier (poids, prix) calculés dans le
 //                            contexte pour le bandeau mobile CartSummaryBar
+// 2026-12-27    Louvel       lerayon56 : modification d'une commande de tournée
 //
 // =============================================================================
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
@@ -222,6 +223,40 @@ export function CartProvider({ children }) {
         setUrgentBeneficiary(null);
     };
 
+    // ── Modification d'une commande de tournée (lerayon56) ──────────────────
+    // La commande est recopiée dans le panier, et son repère (editedOrder) est
+    // rangé avec lui : il survit donc à un rechargement de la page. La commande
+    // enregistrée n'est pas touchée tant que la modification n'est pas validée.
+    const editedOrder = cart?.editedOrder ?? null;
+
+    /** @param {object} order Ligne de cart, avec sa Tournee. */
+    const startOrderEdit = (order) => {
+        const quantities = Object.fromEntries(order.content.map(p => [String(p.id), p.quantity]));
+        const month = new Date().toISOString().slice(0, 7);
+        setCart(prev => ({
+            content: { ...quantities },
+            editedOrder: {
+                id: order.id,
+                date: order.Tournee.date,
+                tourneeId: order.tourneeId,
+                communeId: order.communeId,
+                quantities,
+                // Poids déjà compté dans le quota du mois, à ne pas compter deux fois
+                quotaWeight: order.quotaMonth?.startsWith(month) ? Number(order.quotaWeight) || 0 : 0,
+                // Panier en cours, remis en place à la fin
+                previousContent: prev?.editedOrder ? prev.editedOrder.previousContent : (prev?.content || {}),
+            },
+        }));
+    };
+
+    /** Fin de la modification, validée ou abandonnée : le panier d'avant revient. */
+    const endOrderEdit = () =>
+        setCart(prev => ({ content: prev?.editedOrder?.previousContent || {} }));
+
+    /** Stock utilisable : celui du produit, plus ce que la commande modifiée a déjà réservé. */
+    const availableStock = (product) =>
+        Number(product.stock) + (editedOrder?.quantities[String(product.id)] || 0);
+
     return (
         <CartContext.Provider value={{
             cart,
@@ -232,6 +267,10 @@ export function CartProvider({ children }) {
             startUrgentOrder,
             clearUrgentOrder,
             cartTotals,
+            editedOrder,
+            startOrderEdit,
+            endOrderEdit,
+            availableStock,
         }}>
             {children}
         </CartContext.Provider>
