@@ -1,3 +1,7 @@
+## V26 - 2026-12-27 et test-4.8.2
+- Traitement du ticket #118 => total-ligne-commande
+
+
 ## V25 - 2026-12-20 et test-4.8.1
 - Produits avec variantes (#121) : un produit peut exister en plusieurs tailles, couleurs, flux… Dans l'admin, « Ajouter un produit » demande s'il a des variantes ; « Générer les variantes » crée toutes les combinaisons, chacune avec son prix, son poids et son stock. Bouton « Gérer les variantes » pour modifier prix et stocks de toutes les variantes sur un écran.
 - Catalogue : une seule carte par produit à variantes (« à partir de X € »), choix taille / couleur / flux dans la fiche, combinaisons épuisées barrées.
