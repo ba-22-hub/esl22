@@ -126,8 +126,9 @@ function ChoixTournee() {
         }
         displayNotification(
             editedOrder ? 'Votre commande est modifiée' : 'Votre commande est enregistrée',
-            `Livraison le ${formatTourneeDate(tournee.date)} à ${commune.name}. Vous paierez à la livraison.`,
-            'success', 10000
+            `Livraison le ${formatTourneeDate(tournee.date)} à ${commune.name}. Vous paierez à la livraison. ` +
+            `Vous pouvez la modifier ou l'annuler ici jusqu'au ${formatDeadline(tournee.orderDeadline)}.`,
+            'success', 15000
         );
         if (editedOrder) endOrderEdit();
         else setCart({ content: {} });
@@ -195,6 +196,11 @@ function ChoixTournee() {
                                 {cartTotals.count} article{cartTotals.count > 1 ? 's' : ''}, {formatKg(cartTotals.weight)}
                             </p>
                         </div>
+
+                        <p className="mb-4 p-3 rounded-lg bg-blue-50 border border-blue-200 text-gray-800 text-sm">
+                            Vous pourrez modifier ou annuler votre commande jusqu'au{' '}
+                            <strong>{formatDeadline(tournee.orderDeadline)}</strong>, dans « Mes livraisons ».
+                        </p>
 
                         {error && (
                             <p role="alert" className="mb-4 p-3 rounded-lg bg-red-50 border border-red-300 text-red-700 text-sm font-medium">
