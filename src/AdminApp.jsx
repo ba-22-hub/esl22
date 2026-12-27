@@ -21,6 +21,7 @@ import OrderTable from "@pages/dashboard/OrderTable.jsx";
 import MoreManagement from "@pages/dashboard/MoreManagement.jsx"
 import UrgentBeneficiaryTable from "@pages/dashboard/UrgentBeneficiaryTable.jsx";
 import TourneesDashboard from "@pages/dashboard/TourneesDashboard.jsx";
+import ChargementTournee from "@pages/dashboard/ChargementTournee.jsx";
 import { IS_TOURNEE } from "@lib/deliveryMode.js";
 
 // Importing common components
@@ -51,7 +52,7 @@ function AdminNavbar() {
   const isActive = (path) => location.pathname === path;
 
   return (
-    <nav className="bg-rayonblue shadow-lg sticky top-0 z-50">
+    <nav className="bg-rayonblue shadow-lg sticky top-0 z-50 print:hidden">
       <div className="max-w-7xl mx-auto px-6 py-2">
         <div className="flex justify-between items-center">
           {/* Logo et titre */}
@@ -144,6 +145,7 @@ function AdminApp() {
             <Route path="requests" element={<RequestsDashboard />} />
             <Route path="orders" element={<OrderTable />} />
             {IS_TOURNEE && <Route path="tournees" element={<TourneesDashboard />} />}
+            {IS_TOURNEE && <Route path="tournees/:id/chargement" element={<ChargementTournee />} />}
             {/* Supervision (lecture seule) des fiches bénéficiaires "colis
                 urgent" de tous les centres sociaux. Le CRUD lui-même est
                 côté client, accessible au compte MDS propriétaire. */}

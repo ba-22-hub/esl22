@@ -7,11 +7,13 @@
 // 2026-12-26    Louvel       lerayon56 : tournées du camion et communes
 //                            desservies. Affiché en mode « tournee » seulement.
 // 2026-12-27    Louvel       limite de commande : réglage général (constants)
-//                            et modification tournée par tournée
+//                            et modification tournée par tournée ; lien vers
+//                            la liste de chargement
 //
 // =============================================================================
 
 import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { supabase } from "@lib/supabaseClient";
 import { displayNotification } from "@lib/displayNotification.jsx";
 import {
@@ -195,6 +197,9 @@ function TourneesDashboard() {
         <div className="flex flex-wrap items-center gap-3">
           <h3 className="text-lg font-bold text-rayonblue first-letter:uppercase">{formatTourneeDate(t.date)}</h3>
           <span className={`px-2 py-0.5 rounded text-sm font-medium ${color}`}>{text}</span>
+          {t.cart[0].count > 0 && (
+            <Link to={`/admin/tournees/${t.id}/chargement`} className="text-sm text-rayonblue underline">Liste de chargement</Link>
+          )}
           {!readOnly && t.status !== "cloturee" && (
             <button
               type="button" disabled={busy}
